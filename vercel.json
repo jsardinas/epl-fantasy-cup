@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    { "path": "/api/update-current-week?day=sun", "schedule": "0 4 * * 1" },
+    { "path": "/api/update-current-week?day=mon", "schedule": "0 4 * * 2" },
+    { "path": "/api/update-current-week?day=tue", "schedule": "0 4 * * 3" },
+    { "path": "/api/update-current-week?day=wed", "schedule": "0 4 * * 4" },
+    { "path": "/api/update-current-week?day=thu", "schedule": "0 4 * * 5" },
+    { "path": "/api/update-current-week?day=fri", "schedule": "0 4 * * 6" },
+    { "path": "/api/update-current-week?day=sat", "schedule": "0 4 * * 0" }
+  ]
+}
