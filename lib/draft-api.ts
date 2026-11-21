@@ -38,6 +38,17 @@ export interface GameStatus {
   next_event: number;
 }
 
+/** /entry/{entry_id}/event/{gw}: the team's 15 picks and the automatic subs. */
+export interface EntryEvent {
+  picks: { element: number; position: number; multiplier: number }[]; // positions 1-11 start, 12-15 bench
+  subs: { element_in: number; element_out: number; event: number }[];
+}
+
+/** /event/{gw}/live: per-player stats for the gameweek, keyed by element id. */
+export interface EventLive {
+  elements: Record<string, { stats: { total_points: number; bonus: number } }>;
+}
+
 export interface EntryHistory {
   history: { event: number; points: number; total_points: number }[];
 }

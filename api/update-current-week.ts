@@ -1,7 +1,8 @@
 import { neon } from "@neondatabase/serverless";
 import { isAuthorized, unauthorized } from "../lib/auth.js";
 import { draftGet, LEAGUE_ID, type GameStatus, type LeagueDetails } from "../lib/draft-api.js";
-import { getLinkedTeams, SEASON_ID, upsertTeamPointsQuery, type WeekPoints } from "../lib/team-points.js";
+import { getLinkedTeams, SEASON_ID, upsertTeamPointsQuery } from "../lib/team-points.js";
+import { fetchWeekPoints } from "../lib/week-score.js";
 
 const TOTALS_SQL = `
   UPDATE teams
@@ -10,8 +11,9 @@ const TOTALS_SQL = `
    WHERE teams.id = s.team_id`;
 
 /**
- * Saves the current gameweek's points (finished or in progress) for every team,
- * from a single /league/{id}/details call, and refreshes teams.test_points.
+ * Saves the current gameweek's points and bonus (finished or in progress) for every team,
+ * computed from each team's picks + automatic subs and the gameweek's live player stats,
+ * and refreshes teams.test_points from /league/{id}/details.
  * Meant to be run after each match day; re-running just overwrites the week.
  */
 async function handle(request: Request): Promise<Response> {
@@ -39,9 +41,14 @@ async function handle(request: Request): Promise<Response> {
     const entryIdByLeagueEntry = new Map(details.league_entries.map((e) => [e.id, e.entry_id]));
     const teamByEplId = new Map(linked.map((t) => [t.epl_id, t]));
 
-    const weekRows: WeekPoints[] = [];
+    // Week points + bonus from picks, auto subs and live stats (1 live call + 1 per team).
+    const weekRows = await fetchWeekPoints(linked, gameWeek);
+    const weekByTeam = new Map(weekRows.map((r) => [r.teamId, r]));
+
     const totals: { teamId: number; total: number }[] = [];
-    const updated: { team_id: number; team: string; points: number; total: number }[] = [];
+    const updated: { team_id: number; team: string; points: number; bonus: number; total: number }[] = [];
+    // Teams whose computed points differ from the league's event_total (should stay empty).
+    const mismatches: { team_id: number; team: string; computed: number; event_total: number }[] = [];
     const unmatchedEntries: number[] = [];
 
     for (const s of details.standings) {
@@ -51,9 +58,12 @@ async function handle(request: Request): Promise<Response> {
         unmatchedEntries.push(eplId ?? s.league_entry);
         continue;
       }
-      weekRows.push({ teamId: team.id, gameWeek, points: s.event_total });
+      const week = weekByTeam.get(team.id)!;
       totals.push({ teamId: team.id, total: s.total });
-      updated.push({ team_id: team.id, team: team.name, points: s.event_total, total: s.total });
+      updated.push({ team_id: team.id, team: team.name, points: week.points, bonus: week.bonus, total: s.total });
+      if (week.points !== s.event_total) {
+        mismatches.push({ team_id: team.id, team: team.name, computed: week.points, event_total: s.event_total });
+      }
     }
 
     if (weekRows.length > 0) {
@@ -68,6 +78,7 @@ async function handle(request: Request): Promise<Response> {
       gameWeek,
       gameWeekFinished: game.current_event_finished,
       updated,
+      mismatches,
       unmatchedEntries,
       notLinked,
     });
