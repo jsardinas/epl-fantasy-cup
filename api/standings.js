@@ -39,7 +39,7 @@ export default async function handler(req, res) {
 
     // Group membership for this cup, in seed order: { A: [teamId, ...], ... }.
     const groupRows = await sql`
-      select group_name, team_id from cup_groups
+      select group_name, team_id, week_1_place, week_2_place, week_3_place from cup_groups
       where cup_id = ${cupId} order by group_name, seed`;
     if (!groupRows.length) {
       return res.status(409).json({ error: `Cup ${cupId} has no groups configured` });
@@ -68,6 +68,19 @@ export default async function handler(req, res) {
       group by t.id, t.name, t.manager, t.cups, t.leagues
       order by t.id`;
 
+    // Movement: the current qualifier week is the latest one with any data (finished or in
+    // progress). Each team's live place is compared on the page with its stored final place
+    // from the week before (week_N_place, written by the sync once week N finishes).
+    const [{ latest }] = await sql`
+      select max(game_week) as latest from team_points
+      where season_id = ${cup.season_id}
+        and game_week between ${gwFrom} and ${gwTo}
+        and team_id = any(${teamIds})`;
+    const currentWeek = latest == null ? null : latest - gwFrom + 1;
+    const prevWeek = currentWeek != null && currentWeek >= 2 && currentWeek <= 4 ? currentWeek - 1 : null;
+    const prevPlace = new Map(groupRows.map(r => [r.team_id, prevWeek ? r[`week_${prevWeek}_place`] : null]));
+    for (const t of teams) t.prevPlace = prevPlace.get(t.id) ?? null;
+
     // Per-team, per-game-week points for every knockout game week: { teamId: { gw: points } }.
     const koRows = koWeeks.length
       ? await sql`
@@ -85,7 +98,11 @@ export default async function handler(req, res) {
     // Short edge cache only: DB edits (e.g. cups settings) show up within a minute.
     res.setHeader("Cache-Control", "public, max-age=0, s-maxage=60");
     return res.status(200).json({
-      cup: { id: cup.id, name: cup.name, seasonId: cup.season_id, gwFrom, gwTo, legs: cup.qualifier_legs },
+      cup: {
+        id: cup.id, name: cup.name, seasonId: cup.season_id, gwFrom, gwTo, legs: cup.qualifier_legs,
+        currentGameWeek: latest ?? null, // latest qualifier game week with data
+        prevGameWeek: prevWeek ? gwFrom + prevWeek - 1 : null, // week the stored places come from
+      },
       groups,
       teams,
       knockout: { rounds, points: koPoints, bonus: koBonus },
