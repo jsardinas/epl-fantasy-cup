@@ -81,6 +81,16 @@ export default async function handler(req, res) {
     const prevPlace = new Map(groupRows.map(r => [r.team_id, prevWeek ? r[`week_${prevWeek}_place`] : null]));
     for (const t of teams) t.prevPlace = prevPlace.get(t.id) ?? null;
 
+    // Per-week qualifier points for the hover hint: { gw: points } per team.
+    const weekRows = await sql`
+      select team_id, game_week, points from team_points
+      where season_id = ${cup.season_id}
+        and game_week between ${gwFrom} and ${gwTo}
+        and team_id = any(${teamIds})`;
+    const weekPoints = {};
+    for (const r of weekRows) (weekPoints[r.team_id] ||= {})[r.game_week] = r.points;
+    for (const t of teams) t.weekPoints = weekPoints[t.id] || {};
+
     // Per-team, per-game-week points for every knockout game week: { teamId: { gw: points } }.
     const koRows = koWeeks.length
       ? await sql`
