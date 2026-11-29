@@ -103,7 +103,8 @@ th.mv, td.mv { width: 18px; padding-left: 0; padding-right: 0; text-align: cente
 td.mv span { font-size: 11px; line-height: 1; cursor: default; }
 .mv-up { color: var(--move-up); }
 .mv-down { color: var(--move-down); }
-.mv-same { color: var(--muted); font-weight: 600; }
+.mv-same { color: var(--muted); font-weight: 700; }
+td.mv span.mv-same { font-size: 15px; }
 tr.out td.mv { opacity: 1; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 tr.out td { opacity: .55; }
@@ -323,7 +324,7 @@ input:focus { border-color: var(--accent); outline: none; background: var(--bg);
     <div class="group thirds-table">
       <div class="group-title">Third Places<small>best 2 go through</small></div>
       <table>
-        <thead><tr><th></th><th>Team</th><th class="n">Points</th><th class="n">Highest Score</th><th class="n">Bonus Points</th></tr></thead>
+        <thead><tr><th></th><th class="mv"><span class="sr-only">Movement in group</span></th><th>Team</th><th class="n">Points</th><th class="n">Highest Score</th><th class="n">Bonus Points</th></tr></thead>
         <tbody id="thirds-body"></tbody>
       </table>
     </div>`;
@@ -419,6 +420,7 @@ input:focus { border-color: var(--accent); outline: none; background: var(--bg);
     document.getElementById("thirds-body").innerHTML = d.thirds.map((t, k) => `
       <tr class="${k < 2 ? "q" : "out"}">
         <td><span class="pos">${k + 1}</span></td>
+        <td class="mv">${moveHTML(t)}</td>
         <td class="nmc">${esc(t.label)}${honorsHTML(t)} <span class="tag yes g-${t.group}">Group ${t.group}</span></td>
         <td class="n">${num(t.pts)}</td>
         <td class="n">${num(t.hs)}</td>
