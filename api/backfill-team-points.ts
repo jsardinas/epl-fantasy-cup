@@ -3,6 +3,7 @@ import { isAuthorized, unauthorized } from "../lib/auth.js";
 import { draftGet, type GameStatus } from "../lib/draft-api.js";
 import { getLinkedTeams, SEASON_ID, upsertTeamPointsQuery, type WeekPoints } from "../lib/team-points.js";
 import { fetchWeekPoints } from "../lib/week-score.js";
+import { updateCupPlaces } from "../lib/cup-places.js";
 
 /**
  * Backfills team_points (points + bonus) for finished gameweeks of the current season,
@@ -43,12 +44,16 @@ async function handle(request: Request): Promise<Response> {
 
     if (rows.length > 0) await upsertTeamPointsQuery(sql, rows);
 
+    // Points may have changed for finished weeks, so refresh the stored group places too.
+    const placesWritten = await updateCupPlaces(sql, throughWeek);
+
     return Response.json({
       seasonId: SEASON_ID,
       from,
       to,
       throughWeek,
       rowsUpserted: rows.length,
+      placesWritten,
       notLinked,
     });
   } catch (err) {

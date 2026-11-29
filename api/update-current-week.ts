@@ -3,6 +3,7 @@ import { isAuthorized, unauthorized } from "../lib/auth.js";
 import { draftGet, LEAGUE_ID, type GameStatus, type LeagueDetails } from "../lib/draft-api.js";
 import { getLinkedTeams, SEASON_ID, upsertTeamPointsQuery } from "../lib/team-points.js";
 import { fetchWeekPoints } from "../lib/week-score.js";
+import { updateCupPlaces } from "../lib/cup-places.js";
 
 const TOTALS_SQL = `
   UPDATE teams
@@ -73,10 +74,15 @@ async function handle(request: Request): Promise<Response> {
       ]);
     }
 
+    // After the points are saved: store group places for every finished qualifier week.
+    const lastFinished = game.current_event_finished ? gameWeek : gameWeek - 1;
+    const placesWritten = await updateCupPlaces(sql, lastFinished);
+
     return Response.json({
       seasonId: SEASON_ID,
       gameWeek,
       gameWeekFinished: game.current_event_finished,
+      placesWritten,
       updated,
       mismatches,
       unmatchedEntries,
