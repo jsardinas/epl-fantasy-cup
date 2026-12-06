@@ -54,6 +54,7 @@ export default async function handler(req, res) {
       select t.id, t.name, t.manager,
              coalesce(t.cups, 0)::int as cups,
              coalesce(t.leagues, 0)::int as leagues,
+             coalesce(t.pachangas, 0)::int as pachangas,
              coalesce(sum(p.points), 0)::int as points,
              coalesce(max(p.points), 0)::int as high,
              coalesce(sum(p.bonus), 0)::int as bonus,
@@ -65,7 +66,7 @@ export default async function handler(req, res) {
        and p.season_id = ${cup.season_id}
        and p.game_week between ${gwFrom} and ${gwTo}
       where g.cup_id = ${cupId}
-      group by t.id, t.name, t.manager, t.cups, t.leagues
+      group by t.id, t.name, t.manager, t.cups, t.leagues, t.pachangas
       order by t.id`;
 
     // Movement: the current qualifier week is the latest one with any data (finished or in
