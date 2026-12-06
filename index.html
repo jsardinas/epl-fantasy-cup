@@ -60,7 +60,7 @@ body {
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-block: 28px 48px;
 }
-.wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 32px; }
+.wrap { max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 32px; }
 h1, h2 { font-family: var(--font-display); text-transform: uppercase; letter-spacing: .02em; margin: 0; text-wrap: balance; }
 h1 { font-size: 2.6rem; line-height: 1; font-weight: 800; }
 h2 { font-size: 1.5rem; font-weight: 700; }
@@ -151,13 +151,33 @@ input:focus { border-color: var(--accent); outline: none; background: var(--bg);
 
 /* Bracket */
 .board-scroll { overflow-x: auto; padding-bottom: 6px; }
-.board { display: grid; grid-template-columns: repeat(3, minmax(270px, 1fr)) minmax(160px, .7fr); gap: 24px; min-width: 1000px; }
+.board { display: grid; grid-template-columns: repeat(3, minmax(290px, 1fr)) minmax(150px, .55fr); gap: 24px; min-width: 1050px; }
 .col { display: flex; flex-direction: column; }
 .col-head { font-family: var(--font-display); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-size: 1rem; margin-bottom: 10px; }
 .col-body { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 16px; }
 .half-label { font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin: 4px 0 -8px; }
 .match { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-/* Narrow screens: stack rounds top to bottom (QF, SF, Final, Champion) instead of side-scrolling */
+.match-id { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 5px 10px 3px; display: flex; justify-content: space-between; }
+.slot { display: flex; align-items: center; gap: 8px; width: 100%; border-top: 1px solid var(--line); color: var(--ink); padding: 8px 10px; min-height: 42px; }
+.slot.pending { color: var(--muted); }
+.slot .bar { width: 4px; align-self: stretch; border-radius: 2px; background: var(--g, var(--line)); flex: none; }
+.slot.pending .bar { background: var(--line); }
+.slot .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.slot .who b { font-weight: 600; overflow-wrap: anywhere; }
+.slot .who span { font-size: 11px; color: var(--muted); letter-spacing: .02em; }
+.score { display: flex; align-items: baseline; gap: 3px; flex: none; font-variant-numeric: tabular-nums; }
+.score .leg { width: 30px; text-align: right; font-size: 11px; color: var(--muted); }
+.score .tot { width: 38px; text-align: right; font-size: 15px; font-weight: 700; color: var(--ink); }
+.slot.pending .score .tot { color: var(--muted); }
+/* Card heading labels (GW14 GW15 Total): smaller and tighter than the match title */
+.match-id .score .leg, .match-id .score .tot { font-size: 8.5px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
+/* Wide screens: team name + honours stay on one line (tables and bracket cards).
+   Below 1200px there isn't room for the longest names, so they may wrap as before. */
+@media (min-width: 1200px) {
+  .slot .who b, .group td.nmc { white-space: nowrap; }
+}
+/* Narrow screens: stack rounds top to bottom (QF, SF, Final, Champion) instead of side-scrolling.
+   Kept after the base .slot/.score rules so these overrides win. */
 @media (max-width: 700px) {
   .board-scroll { overflow: visible; padding-bottom: 0; }
   .board { grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 22px; }
@@ -170,19 +190,6 @@ input:focus { border-color: var(--accent); outline: none; background: var(--bg);
   .score .tot { width: 36px; }
   .champ .nm { font-size: 1.7rem; }
 }
-.match-id { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 5px 10px 3px; display: flex; justify-content: space-between; }
-.slot { display: flex; align-items: center; gap: 8px; width: 100%; border-top: 1px solid var(--line); color: var(--ink); padding: 8px 10px; min-height: 42px; }
-.slot.pending { color: var(--muted); }
-.slot .bar { width: 4px; align-self: stretch; border-radius: 2px; background: var(--g, var(--line)); flex: none; }
-.slot.pending .bar { background: var(--line); }
-.slot .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.slot .who b { font-weight: 600; overflow-wrap: anywhere; }
-.slot .who span { font-size: 11px; color: var(--muted); letter-spacing: .02em; }
-.score { display: flex; align-items: baseline; gap: 4px; flex: none; font-variant-numeric: tabular-nums; }
-.score .leg { width: 34px; text-align: right; font-size: 11px; color: var(--muted); }
-.score .tot { width: 40px; text-align: right; font-size: 15px; font-weight: 700; color: var(--ink); }
-.slot.pending .score .tot { color: var(--muted); }
-.match-id .score .leg, .match-id .score .tot { font-size: 10px; font-weight: 600; color: var(--muted); }
 .slot.won { background: var(--win); }
 .slot.won .check { opacity: 1; }
 .slot.lost .who b { text-decoration: line-through; opacity: .55; }
@@ -443,7 +450,7 @@ input:focus { border-color: var(--accent); outline: none; background: var(--bg);
     const res = m.winner ? (m.winner === p ? "won" : "lost") : "";
     const proj = !!(m.proj && m.proj[side]); // current leader of the previous match, not decided
     const pending = m.pending || proj ? "pending" : "";
-    const sub = proj ? `Leading ${m.from[side]} · not decided`
+    const sub = proj ? `Leading ${m.from[side]}`
       : `${POS[p.pos]} · Group ${p.group}${m.pending ? " · not confirmed" : ""}`;
     return `<div class="slot g-${p.group} ${res} ${pending}"><span class="bar"></span>
       <span class="who"><b>${esc(p.label)}${honorsHTML(p)}</b><span>${sub}</span></span>${scoresHTML(m, p)}</div>`;
