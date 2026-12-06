@@ -437,9 +437,12 @@ input:focus { border-color: var(--accent); outline: none; background: var(--bg);
   function slotHTML(m, side, p) {
     if (!p) return `<div class="slot pending"><span class="bar"></span><span class="who"><b>Winner of ${m.from[side]}</b><span>to be decided</span></span>${scoresHTML(m, null)}</div>`;
     const res = m.winner ? (m.winner === p ? "won" : "lost") : "";
-    const pending = m.pending ? "pending" : "";
+    const proj = !!(m.proj && m.proj[side]); // current leader of the previous match, not decided
+    const pending = m.pending || proj ? "pending" : "";
+    const sub = proj ? `Leading ${m.from[side]} · not decided`
+      : `${POS[p.pos]} · Group ${p.group}${m.pending ? " · not confirmed" : ""}`;
     return `<div class="slot g-${p.group} ${res} ${pending}"><span class="bar"></span>
-      <span class="who"><b>${esc(p.label)}${honorsHTML(p)}</b><span>${POS[p.pos]} · Group ${p.group}${m.pending ? " · not confirmed" : ""}</span></span>${scoresHTML(m, p)}</div>`;
+      <span class="who"><b>${esc(p.label)}${honorsHTML(p)}</b><span>${sub}</span></span>${scoresHTML(m, p)}</div>`;
   }
   function matchHTML(m, title) {
     const weeks = roundWeeks(m);
@@ -495,13 +498,30 @@ input:focus { border-color: var(--accent); outline: none; background: var(--bg);
       if (diff === 0) { m.tied = true; return null; }
       return diff > 0 ? m.a : m.b;
     };
+    // Projection: while a match has partial results, the team currently ahead (same order:
+    // total, highest week, bonus) is shown greyed out in the next round. No data or level = none.
+    const leaderOf = m => {
+      if (m.winner || !m.a || !m.b || m.pending) return null;
+      const a = teamRound(m, m.a), b = teamRound(m, m.b);
+      if (!a.any && !b.any) return null;
+      const diff = (a.total - b.total) || (a.high - b.high) || (a.bonus - b.bonus);
+      return diff === 0 ? null : diff > 0 ? m.a : m.b;
+    };
+    // Next-round slot from a match: its winner, or else its current leader marked as projected.
+    const advance = m => m.winner ? { p: m.winner, proj: false } : { p: leaderOf(m), proj: true };
+    const nextMatch = (id, round, x, y, from) => {
+      const a = advance(x), b = advance(y);
+      const m = { id, round, a: a.p, b: b.p, from, proj: [a.proj && !!a.p, b.proj && !!b.p] };
+      // A match with a projected team can't be decided yet.
+      m.winner = m.proj[0] || m.proj[1] ? null : winnerOf(m);
+      return m;
+    };
+
     d.qf.forEach(m => { m.round = "qf"; m.from = ["", ""]; m.pending = !state.groupDone; m.winner = winnerOf(m); });
-    const w = d.qf.map(m => m.winner);
-    const sf1 = { id: "sf1", round: "sf", a: w[0], b: w[1], from: ["QF1", "QF2"] };
-    const sf2 = { id: "sf2", round: "sf", a: w[2], b: w[3], from: ["QF3", "QF4"] };
-    sf1.winner = winnerOf(sf1); sf2.winner = winnerOf(sf2);
-    const fin = { id: "final", round: "final", a: sf1.winner, b: sf2.winner, from: ["SF1", "SF2"] };
-    const champ = fin.winner = winnerOf(fin);
+    const sf1 = nextMatch("sf1", "sf", d.qf[0], d.qf[1], ["QF1", "QF2"]);
+    const sf2 = nextMatch("sf2", "sf", d.qf[2], d.qf[3], ["QF3", "QF4"]);
+    const fin = nextMatch("final", "final", sf1, sf2, ["SF1", "SF2"]);
+    const champ = fin.winner;
 
     document.getElementById("board").innerHTML = `
       <div class="col"><div class="col-head">Quarterfinals</div><div class="col-body">
