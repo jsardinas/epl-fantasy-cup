@@ -3,6 +3,24 @@
 // qualifier window: game weeks qualifier_start .. qualifier_start + qualifier_legs - 1.
 import { neon } from "@neondatabase/serverless";
 
+// Last finished game week, from the draft API's /game status. team_points also holds weeks
+// still being played, so "has data" doesn't mean "finished". Returns null if the API is
+// unreachable; the caller then treats the latest week with data as unfinished.
+async function lastFinishedGameWeek() {
+  try {
+    const r = await fetch("https://draft.premierleague.com/api/game", {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!r.ok) return null;
+    const g = await r.json();
+    if (!Number.isInteger(g.current_event)) return null;
+    return g.current_event_finished ? g.current_event : g.current_event - 1;
+  } catch {
+    return null;
+  }
+}
+
 export default async function handler(req, res) {
   const cupId = Number.parseInt(req.query?.cup ?? "1", 10);
   if (!Number.isInteger(cupId) || cupId < 1) {
@@ -14,6 +32,7 @@ export default async function handler(req, res) {
 
   try {
     const sql = neon(process.env.DATABASE_URL);
+    const finishedFromApi = lastFinishedGameWeek(); // runs alongside the DB queries
 
     const [cup] = await sql`
       select id, btrim(name, E' \t\r\n') as name, season_id, qualifier_start, qualifier_legs,
@@ -106,6 +125,14 @@ export default async function handler(req, res) {
       (koBonus[r.team_id] ||= {})[r.game_week] = r.bonus;
     }
 
+    // Which game weeks are final. If the draft API can't be reached, be conservative:
+    // the newest week with any data is assumed to still be in progress.
+    let lastFinished = await finishedFromApi;
+    if (lastFinished == null) {
+      const [{ maxgw }] = await sql`select max(game_week) as maxgw from team_points where season_id = ${cup.season_id}`;
+      lastFinished = maxgw == null ? 0 : maxgw - 1;
+    }
+
     // Short edge cache only: DB edits (e.g. cups settings) show up within a minute.
     res.setHeader("Cache-Control", "public, max-age=0, s-maxage=60");
     return res.status(200).json({
@@ -113,6 +140,7 @@ export default async function handler(req, res) {
         id: cup.id, name: cup.name, seasonId: cup.season_id, gwFrom, gwTo, legs: cup.qualifier_legs,
         currentGameWeek: latest ?? null, // latest qualifier game week with data
         prevGameWeek: prevWeek ? gwFrom + prevWeek - 1 : null, // week the stored places come from
+        lastFinishedGameWeek: lastFinished, // weeks after this are still in progress or not started
       },
       groups,
       teams,

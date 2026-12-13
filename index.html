@@ -334,7 +334,7 @@ input:focus { border-color: var(--accent); outline: none; background: var(--bg);
   // The bracket rules need exactly groups A, B and C with 4 teams each.
   const validGroups = groups => !!groups &&
     Object.keys(groups).sort().join() === G.join() && G.every(g => groups[g].length === 4);
-  const state = { groups: null, ko: { rounds: {}, points: {}, bonus: {} }, groupDone: false, prevGameWeek: null };
+  const state = { groups: null, ko: { rounds: {}, points: {}, bonus: {} }, groupDone: false, prevGameWeek: null, lastFinished: 0 };
   const statusEl = document.getElementById("data-status");
 
   const num = v => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
@@ -435,7 +435,9 @@ input:focus { border-color: var(--accent); outline: none; background: var(--bg);
       high: have.length ? Math.max(...have) : 0,
       bonus: weeks.reduce((s, gw) => s + (bon[gw] || 0), 0),
       any: have.length > 0,
-      complete: weeks.length > 0 && have.length === weeks.length,
+      // Decided only when every game week of the round has data AND has finished;
+      // a week in progress already has partial rows, so data alone isn't enough.
+      complete: weeks.length > 0 && have.length === weeks.length && weeks.every(gw => gw <= state.lastFinished),
     };
   }
   function scoresHTML(m, p) {
@@ -562,8 +564,10 @@ input:focus { border-color: var(--accent); outline: none; background: var(--bg);
       if (data.knockout) state.ko = data.knockout;
       state.prevGameWeek = data.cup.prevGameWeek;
       state.cup = data.cup;
-      // Group stage is done once every cup team has points for all qualifier game weeks.
-      state.groupDone = G.every(g => data.groups[g].every(id => byId[id] && byId[id].weeks >= data.cup.legs));
+      state.lastFinished = data.cup.lastFinishedGameWeek ?? 0;
+      // Group stage is done once its last game week has finished and every cup team has all its weeks.
+      state.groupDone = data.cup.gwTo <= state.lastFinished &&
+        G.every(g => data.groups[g].every(id => byId[id] && byId[id].weeks >= data.cup.legs));
       const c = data.cup;
       statusEl.textContent = `${c.name} · group phase: game weeks ${c.gwFrom}–${c.gwTo}`;
       render();
