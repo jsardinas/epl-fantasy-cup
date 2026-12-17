@@ -63,6 +63,20 @@ export interface LeagueTrades {
   }[];
 }
 
+/** /draft/league/{id}/transactions: waiver ("w") and free-agent ("f") moves; result "a" = accepted. */
+export interface LeagueTransactions {
+  transactions: {
+    id: number;
+    entry: number;
+    element_in: number;
+    element_out: number;
+    event: number; // first game week the move is in effect
+    added: string; // when it was made
+    kind: string;
+    result: string;
+  }[];
+}
+
 /** /bootstrap-static: players, clubs and positions for the season. */
 export interface BootstrapStatic {
   elements: { id: number; web_name: string; first_name: string; second_name: string; team: number; element_type: number }[];

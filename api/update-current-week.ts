@@ -6,7 +6,8 @@ import { fetchWeekPoints } from "../lib/week-score.js";
 import { updateCupPlaces } from "../lib/cup-places.js";
 import { syncTrades } from "../lib/trades.js";
 import { syncPlayerPoints } from "../lib/player-points.js";
-import { scoreTrades } from "../lib/trade-fairness.js";
+import { scoreFaceValue } from "../lib/trade-face-value.js";
+import { computeTradeImpact } from "../lib/trade-impact.js";
 
 const TOTALS_SQL = `
   UPDATE teams
@@ -90,7 +91,7 @@ async function handle(request: Request): Promise<Response> {
       console.error("trade sync (nightly) failed:", err);
       trades = { error: "Trade sync failed, see function logs" };
     }
-    // Per-player week points, for trade fairness. Same rule: report, don't fail the run.
+    // Per-player week points, for the trade fairness scores. Same rule: report, don't fail the run.
     let playerPoints: Awaited<ReturnType<typeof syncPlayerPoints>> | { error: string };
     try {
       playerPoints = await syncPlayerPoints(sql);
@@ -99,12 +100,20 @@ async function handle(request: Request): Promise<Response> {
       playerPoints = { error: "Player points sync failed, see function logs" };
     }
     // Score new trades once both of the above are saved (skips trades it can't score yet).
-    let fairness: Awaited<ReturnType<typeof scoreTrades>> | { error: string };
+    let faceValue: Awaited<ReturnType<typeof scoreFaceValue>> | { error: string };
     try {
-      fairness = await scoreTrades(sql);
+      faceValue = await scoreFaceValue(sql);
     } catch (err) {
-      console.error("trade fairness (nightly) failed:", err);
-      fairness = { error: "Trade fairness failed, see function logs" };
+      console.error("trade face value (nightly) failed:", err);
+      faceValue = { error: "Trade face value failed, see function logs" };
+    }
+    // Trade impact grows every week a received player stays, so it's rebuilt every run.
+    let impact: Awaited<ReturnType<typeof computeTradeImpact>> | { error: string };
+    try {
+      impact = await computeTradeImpact(sql);
+    } catch (err) {
+      console.error("trade impact (nightly) failed:", err);
+      impact = { error: "Trade impact failed, see function logs" };
     }
 
     return Response.json({
@@ -114,7 +123,8 @@ async function handle(request: Request): Promise<Response> {
       placesWritten,
       trades,
       playerPoints,
-      fairness,
+      faceValue,
+      impact,
       updated,
       mismatches,
       unmatchedEntries,
