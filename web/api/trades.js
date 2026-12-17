@@ -1,6 +1,6 @@
 // GET /api/trades?season=2
-// League trades, newest first, with team and player names. Filled by epl-fantasy-function's
-// trade sync. Each item's element_in goes to the team that offered the trade, element_out
+// League trades, newest first, with team and player names. Filled by the trade sync
+// (sync/ in this repo). Each item's element_in goes to the team that offered the trade, element_out
 // to the team that received (accepted) it.
 import { neon } from "@neondatabase/serverless";
 

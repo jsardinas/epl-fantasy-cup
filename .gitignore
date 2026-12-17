@@ -1,0 +1,5 @@
+# Each project (web/, sync/) has its own .gitignore; this covers anything at the top level.
+node_modules
+.vercel
+.env*
+!.env.example
