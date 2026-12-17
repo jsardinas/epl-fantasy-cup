@@ -28,9 +28,10 @@
 .score-badge.off .dir { color: var(--muted); }
 /* Impact per player (right of the name) and per side (under the players) */
 .players .ip { margin-left: auto; padding-left: 6px; font-family: var(--font-display); font-size: .95rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
-.side-impact { display: flex; align-items: center; gap: 4px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--muted); }
-.side-impact svg { width: 13px; height: 13px; flex: none; }
-.side-impact b { font-family: var(--font-display); font-size: 1.05rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* Per side: face value and impact, icon + number, kept as quiet as the player rows */
+.side-scores { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 12px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.side-scores span { display: inline-flex; align-items: center; gap: 4px; cursor: default; }
+.side-scores svg { width: 13px; height: 13px; flex: none; color: var(--muted); }
 .score-badge .dir { color: var(--head-blue); }
 .score-badge .dir.to-received { transform: scaleX(-1); }
 .trade-body { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; padding: 6px; align-items: stretch; }
@@ -237,17 +238,31 @@
     }).join("")}</ul>`;
   }
 
-  // One side of a trade: the team, the players it received and their total impact.
+  // This side's value in each fairness score, as icon + number (hover/screen readers get words).
+  function sideScoresHTML(t, key) {
+    const pick = m => key === "offered" ? m.offeredPoints : m.receivedPoints;
+    const items = [];
+    if (t.faceValue) {
+      const v = fmt("faceValue", pick(t.faceValue));
+      items.push(`<span role="img" title="Face value: ${v} pts scored before the trade" aria-label="Face value ${v}">${SCALES}${v}</span>`);
+    }
+    if (t.impact) {
+      const v = fmt("impact", pick(t.impact));
+      items.push(`<span role="img" title="Impact: ${v} pts per game week for this team" aria-label="Impact ${v}">${BOLT}${v}</span>`);
+    }
+    return items.length ? `<div class="side-scores">${items.join("")}</div>` : "";
+  }
+
+  // One side of a trade: the team, the players it received and its fairness score values.
   const sideHTML = (t, key, role) => {
     const team = t[key], gets = key === "offered" ? t.offeredGets : t.receivedGets;
-    const imp = t.impact;
     const favored = t[measure]?.favors === key;
     return `
     <div class="side${favored ? " favored" : ""}">
       <h3>${esc(team.name)}</h3>
       <span class="role">${role} · receives</span>
-      ${playersHTML(gets, imp?.throughGameWeek ?? 0)}
-      ${imp ? `<div class="side-impact">${BOLT}Impact <b>${fmtImpact(key === "offered" ? imp.offeredPoints : imp.receivedPoints)}</b> pts/GW</div>` : ""}
+      ${playersHTML(gets, t.impact?.throughGameWeek ?? 0)}
+      ${sideScoresHTML(t, key)}
     </div>`;
   };
 
