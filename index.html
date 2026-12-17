@@ -8,72 +8,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/site.css">
+<script src="/nav.js" defer></script>
 <style>
-/* Layout: groups entry strip on top, qualifier summary, then a left-to-right bracket board color-coded by group */
-:root {
-  --bg: #eef1f5;
-  --surface: #ffffff;
-  --ink: #142036;
-  --muted: #5d6a80;
-  --line: #d5dbe5;
-  --accent: #2f5bea;
-  --accent-ink: #ffffff;
-  --ga: #0f8a7e; --ga-soft: #dcf2ef;
-  --gb: #c27a06; --gb-soft: #fbedd3;
-  --gc: #7a4fd6; --gc-soft: #ece4fb;
-  --warn: #b4401c; --warn-soft: #fbe5dc;
-  --win: #e7edfd;
-  --head-blue: #1f4fd1; --head-blue-soft: #dde6fc;
-  --head-red: #c0262d; --head-red-soft: #fbe0e1;
-  --move-up: #15924a; --move-down: #d12f2f;
-  --cup: #b07d0a; --league: #2f5bea; --pachanga: #c2338a;
-  --font-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
-  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0e1522; --surface: #172133; --ink: #e8edf6; --muted: #98a4ba; --line: #2b3850;
-    --accent: #7c9bff; --accent-ink: #0e1522;
-    --ga: #4fd1c1; --ga-soft: #12352f; --gb: #f2b54a; --gb-soft: #3a2c10; --gc: #b39bff; --gc-soft: #2a2148;
-    --warn: #ff9a76; --warn-soft: #3d2016; --win: #1f2d4d;
-    --head-blue: #8aa8ff; --head-blue-soft: #1c2b52; --head-red: #ff8f8f; --head-red-soft: #43191c;
-    --cup: #f2c14e; --league: #8aa8ff; --pachanga: #f472b6;
-    --move-up: #4ade80; --move-down: #ff7b7b;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #0e1522; --surface: #172133; --ink: #e8edf6; --muted: #98a4ba; --line: #2b3850;
-  --accent: #7c9bff; --accent-ink: #0e1522;
-  --ga: #4fd1c1; --ga-soft: #12352f; --gb: #f2b54a; --gb-soft: #3a2c10; --gc: #b39bff; --gc-soft: #2a2148;
-  --warn: #ff9a76; --warn-soft: #3d2016; --win: #1f2d4d;
-  --head-blue: #8aa8ff; --head-blue-soft: #1c2b52; --head-red: #ff8f8f; --head-red-soft: #43191c;
-  --cup: #f2c14e; --league: #8aa8ff; --pachanga: #f472b6;
-  --move-up: #4ade80; --move-down: #ff7b7b;
-  color-scheme: dark;
-}
-* { box-sizing: border-box; }
-body { margin: 0; }
-body {
-  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.5;
-  padding-left: max(16px, env(safe-area-inset-left, 0px));
-  padding-right: max(16px, env(safe-area-inset-right, 0px));
-  padding-block: 28px 48px;
-}
-.wrap { max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 32px; }
-h1, h2 { font-family: var(--font-display); text-transform: uppercase; letter-spacing: .02em; margin: 0; text-wrap: balance; }
-h1 { font-size: 2.6rem; line-height: 1; font-weight: 800; }
-h2 { font-size: 1.5rem; font-weight: 700; }
-.lede { color: var(--muted); max-width: 62ch; margin: 8px 0 0; }
-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; }
-.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-button { font: inherit; cursor: pointer; }
-.btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 7px 12px; border-radius: 8px; font-weight: 500; }
-.btn:hover { border-color: var(--accent); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.pill { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px; background: var(--warn-soft); color: var(--warn); }
-.section-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
-.hint { color: var(--muted); font-size: 13px; margin: 0; }
+/* Layout: groups entry strip on top, qualifier summary, then a left-to-right bracket board color-coded by group.
+   Color tokens, base type and the site header live in site.css (shared by every page). */
 
 /* Groups */
 .groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -214,7 +153,23 @@ input:focus { border-color: var(--accent); outline: none; background: var(--bg);
 <body>
 
 <div class="wrap">
-  <header>
+  <header class="site-header">
+    <nav aria-label="Main">
+      <ul class="nav-list">
+        <li><a class="nav-link" href="/" aria-current="page">Home</a></li>
+        <li class="nav-dd">
+          <button type="button" class="nav-link nav-dd-btn" aria-expanded="false" aria-controls="tools-menu">Tools
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <ul class="nav-dd-menu" id="tools-menu" hidden>
+            <li><a href="/fair-transfers.html">Fair Transfers</a></li>
+          </ul>
+        </li>
+      </ul>
+    </nav>
+  </header>
+
+  <header class="page-head">
     <div>
       <h1>EPL Fantasy Copa de Invierno</h1>
       <p class="lede">The top two of every group and the two best thirds go through, and the bracket fills itself in. Teams from the same group can only meet in the final, and group winners never play each other in the quarterfinals.</p>
