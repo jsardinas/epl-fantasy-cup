@@ -37,8 +37,8 @@ export default async function handler(req, res) {
              pout.web_name as out_name, pout.club_short as out_club, pout.position as out_pos,
              t.face_value_offered, t.face_value_received, t.face_value_score, t.face_value_favors,
              t.impact_offered, t.impact_received, t.impact_score, t.impact_favors, t.impact_through_gw,
-             ii.points as in_impact, ii.from_gw as in_from, ii.to_gw as in_to,
-             io.points as out_impact, io.from_gw as out_from, io.to_gw as out_to
+             ii.impact as in_impact, ii.points as in_points, ii.weeks as in_weeks, ii.from_gw as in_from, ii.to_gw as in_to,
+             io.impact as out_impact, io.points as out_points, io.weeks as out_weeks, io.from_gw as out_from, io.to_gw as out_to
         from trades t
         join trade_items i on i.trade_id = t.id
         -- Impact of each received player for the team that received him (migration 007)
@@ -60,9 +60,9 @@ export default async function handler(req, res) {
     };
 
     // Per-player impact (for the per-player numbers on the cards). toGw null = still on the team.
-    const player = (id, name, club, pos, points, fromGw, toGw) => ({
+    const player = (id, name, club, pos, impact, points, weeks, fromGw, toGw) => ({
       id, name: name ?? `Player ${id}`, club, position: pos,
-      impact: points == null ? null : { points, fromGw, toGw },
+      impact: impact == null ? null : { value: impact, points, weeks, fromGw, toGw },
     });
     const byId = new Map();
     for (const r of rows) {
@@ -80,13 +80,14 @@ export default async function handler(req, res) {
           receivedGets: [], // players the accepting team receives
           // Points the received players had scored before the trade (GW1 to the week before).
           faceValue: score(r.face_value_score, r.face_value_favors, r.face_value_offered, r.face_value_received, r.game_week - 1),
-          // Points the received players scored for their new team until they left it.
+          // Average points per game week the received players scored for their new team until
+          // they left it (sum over the side's players, 1 decimal).
           impact: score(r.impact_score, r.impact_favors, r.impact_offered, r.impact_received, r.impact_through_gw),
         };
         byId.set(r.id, t);
       }
-      t.offeredGets.push(player(r.element_in, r.in_name, r.in_club, r.in_pos, r.in_impact, r.in_from, r.in_to));
-      t.receivedGets.push(player(r.element_out, r.out_name, r.out_club, r.out_pos, r.out_impact, r.out_from, r.out_to));
+      t.offeredGets.push(player(r.element_in, r.in_name, r.in_club, r.in_pos, r.in_impact, r.in_points, r.in_weeks, r.in_from, r.in_to));
+      t.receivedGets.push(player(r.element_out, r.out_name, r.out_club, r.out_pos, r.out_impact, r.out_points, r.out_weeks, r.out_from, r.out_to));
     }
     const trades = [...byId.values()];
 

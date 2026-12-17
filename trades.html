@@ -183,24 +183,27 @@
   // Fairness scores, all stored by the sync and shaped { score, favors, offeredPoints,
   // receivedPoints, throughGameWeek } (null = not computed yet: no badge, no tint):
   //  - faceValue: points the players each side received had scored BEFORE the trade's week
-  //  - impact:   points they scored FOR the receiving team, from the trade until they left it
+  //  - impact:   points PER GAME WEEK they scored for the receiving team, from the trade until
+  //              they left it (each player's average, summed per side; 1 decimal)
   // The one picked in the toolbar drives the tint, the score sort and La Esquina de la Estafa.
   // `url` is how each appears in ?measure= (old links used "fairness" for face value).
   const MEASURES = {
-    faceValue: { name: "Face value", icon: SCALES, url: "face-value" },
-    impact: { name: "Impact", icon: BOLT, url: "impact" },
+    faceValue: { name: "Face value", icon: SCALES, url: "face-value", decimals: 0 },
+    impact: { name: "Impact", icon: BOLT, url: "impact", decimals: 1 },
   };
   let measure = "faceValue";
+  const fmt = (key, n) => Number(n).toFixed(MEASURES[key].decimals);
+  const fmtImpact = n => Number(n).toFixed(1);
 
   function measureLabel(key, t) {
-    const f = t[key];
-    const head = f.favors ? `${MEASURES[key].name} ${f.score}, favours ${t[f.favors].name}.` : `${MEASURES[key].name} ${f.score}, even.`;
+    const f = t[key], v = n => fmt(key, n);
+    const head = f.favors ? `${MEASURES[key].name} ${v(f.score)}, favours ${t[f.favors].name}.` : `${MEASURES[key].name} ${v(f.score)}, even.`;
     if (key === "faceValue") {
       return f.throughGameWeek >= 1
         ? `${head} Points before the trade (GW1–${f.throughGameWeek}): ${t.offered.name}'s new players ${f.offeredPoints}, ${t.received.name}'s ${f.receivedPoints}.`
         : `${head} No game weeks played before the trade.`;
     }
-    return `${head} Points for the team that got them, from the trade until they left (through GW${f.throughGameWeek}): ${t.offered.name} ${f.offeredPoints}, ${t.received.name} ${f.receivedPoints}.`;
+    return `${head} Average points per game week for the team that got them, from the trade until they left (through GW${f.throughGameWeek}): ${t.offered.name} ${v(f.offeredPoints)}, ${t.received.name} ${v(f.receivedPoints)}.`;
   }
 
   function badgeHTML(key, t) {
@@ -208,7 +211,7 @@
     if (!f) return "";
     const label = measureLabel(key, t);
     const mark = f.favors ? ARROW(`to-${f.favors}`) : "";
-    return `<span class="score-badge${key === measure ? "" : " off"}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${MEASURES[key].icon}<span>${f.score}</span>${mark}</span>`;
+    return `<span class="score-badge${key === measure ? "" : " off"}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${MEASURES[key].icon}<span>${fmt(key, f.score)}</span>${mark}</span>`;
   }
 
   // When a received player's impact was counted, in words.
@@ -223,7 +226,11 @@
   function playersHTML(list, through) {
     const sorted = [...list].sort((a, b) => (POS_ORDER[a.position] ?? 9) - (POS_ORDER[b.position] ?? 9) || a.name.localeCompare(b.name));
     return `<ul class="players">${sorted.map(p => {
-      const ip = p.impact ? `<span class="ip" title="${esc(`Impact ${p.impact.points} pts (${spellText(p, through)})`)}">${p.impact.points}</span>` : "";
+      const i = p.impact;
+      const tip = i && (i.weeks > 0
+        ? `Impact ${fmtImpact(i.value)} pts per GW: ${i.points} pt${i.points === 1 ? "" : "s"} in ${i.weeks} GW${i.weeks === 1 ? "" : "s"} (${spellText(p, through)})`
+        : `Impact 0 (${spellText(p, through)})`);
+      const ip = i ? `<span class="ip" title="${esc(tip)}">${fmtImpact(i.value)}</span>` : "";
       return `
       <li><span class="pos pos-${esc(p.position)}">${esc(p.position || "?")}</span>
         <span class="nm">${esc(p.name)}</span><span class="club">${esc(p.club)}</span>${ip}</li>`;
@@ -240,7 +247,7 @@
       <h3>${esc(team.name)}</h3>
       <span class="role">${role} · receives</span>
       ${playersHTML(gets, imp?.throughGameWeek ?? 0)}
-      ${imp ? `<div class="side-impact">${BOLT}Impact <b>${key === "offered" ? imp.offeredPoints : imp.receivedPoints}</b> pts</div>` : ""}
+      ${imp ? `<div class="side-impact">${BOLT}Impact <b>${fmtImpact(key === "offered" ? imp.offeredPoints : imp.receivedPoints)}</b> pts/GW</div>` : ""}
     </div>`;
   };
 
@@ -271,7 +278,7 @@
   let teamList = [];
   const HINTS = {
     faceValue: "Net face value: each trade's face value score is added when the team's new players had scored more before the trade, and taken away when they hadn't.",
-    impact: "Net impact: each trade's impact gap is added when the team's new players have scored more for it since the trade, and taken away when they haven't.",
+    impact: "Net impact: each trade's impact gap (points per game week the new players scored for their team) is added when the team came out ahead, and taken away when it didn't.",
   };
 
   // La Esquina de la Estafa: for every team, + the trade's score (in the selected measure) when
@@ -289,12 +296,14 @@
         if (m?.favors) r.net += m.favors === key ? m.score : -m.score;
       }
     }
+    // Impact scores have a decimal: round the sums so float noise can't break ties.
+    for (const r of byEntry.values()) r.net = Math.round(r.net * 10) / 10;
     const list = [...byEntry.values()].sort((a, b) => b.net - a.net || b.trades - a.trades || a.name.localeCompare(b.name));
     list.forEach((r, i) => { r.rank = i > 0 && list[i - 1].net === r.net ? list[i - 1].rank : i + 1; });
     return list;
   }
 
-  const fmtNet = n => n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0";
+  const fmtNet = n => n > 0 ? `+${fmt(measure, n)}` : n < 0 ? `−${fmt(measure, -n)}` : fmt(measure, 0);
 
   function renderEstafa(activeTeam) {
     ranking = buildRanking();
