@@ -18,7 +18,7 @@
 .trade-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .trade-head .gw { font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; letter-spacing: .03em; color: var(--head-blue); }
 .trade-head time { justify-self: end; }
-/* Fairness score badge (face value, impact, ...): icon + score + arrow pointing at the favoured side (left = proposer, right = accepter) */
+/* Fairness score badge (track record, impact, ...): icon + score + arrow pointing at the favoured side (left = proposer, right = accepter) */
 .score-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--bg); color: var(--ink); font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; cursor: default; }
 .score-badge svg { width: 16px; height: 16px; flex: none; }
 .score-badge .ico { color: var(--muted); }
@@ -28,7 +28,7 @@
 .score-badge.off .dir { color: var(--muted); }
 /* Impact per player (right of the name) and per side (under the players) */
 .players .ip { margin-left: auto; padding-left: 6px; font-family: var(--font-display); font-size: .95rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
-/* Per side: face value and impact, icon + number, kept as quiet as the player rows */
+/* Per side: track record and impact, icon + number, kept as quiet as the player rows */
 .side-scores { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 12px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
 .side-scores span { display: inline-flex; align-items: center; gap: 4px; cursor: default; }
 .side-scores svg { width: 13px; height: 13px; flex: none; color: var(--muted); }
@@ -152,7 +152,7 @@
     </fieldset>
     <label class="field"><span>Fairness score</span>
       <select id="f-measure">
-        <option value="faceValue">Face value</option>
+        <option value="trackRecord">Track record</option>
         <option value="impact">Impact</option>
         <option value="impactExt">Impact (extended)</option>
       </select>
@@ -197,24 +197,24 @@
 
   // Fairness scores, all stored by the sync and shaped { score, favors, offeredPoints,
   // receivedPoints, throughGameWeek } (null = not computed yet: no badge, no tint):
-  //  - faceValue: points the players each side received had scored BEFORE the trade's week
+  //  - trackRecord: points the players each side received had scored BEFORE the trade's week
   //  - impact:   points PER GAME WEEK they scored for the receiving team, from the trade until
   //              they left it (each player's average, summed per side; 1 decimal)
   // The one picked in the toolbar drives the tint, the score sort and La Esquina de la Estafa.
-  // `url` is how each appears in ?measure= (old links used "fairness" for face value).
+  // `url` is how each appears in ?measure= (older links used "fairness" or "face-value" for track record).
   const MEASURES = {
-    faceValue: { name: "Face value", icon: SCALES, url: "face-value", decimals: 0 },
+    trackRecord: { name: "Track record", icon: SCALES, url: "track-record", decimals: 0 },
     impact: { name: "Impact", icon: BOLT, url: "impact", decimals: 1 },
     impactExt: { name: "Impact (extended)", icon: CHAIN, url: "impact-extended", decimals: 1 },
   };
-  let measure = "faceValue";
+  let measure = "trackRecord";
   const fmt = (key, n) => Number(n).toFixed(MEASURES[key].decimals);
   const fmtImpact = n => Number(n).toFixed(1);
 
   function measureLabel(key, t) {
     const f = t[key], v = n => fmt(key, n);
     const head = f.favors ? `${MEASURES[key].name} ${v(f.score)}, favours ${t[f.favors].name}.` : `${MEASURES[key].name} ${v(f.score)}, even.`;
-    if (key === "faceValue") {
+    if (key === "trackRecord") {
       return f.throughGameWeek >= 1
         ? `${head} Points before the trade (GW1–${f.throughGameWeek}): ${t.offered.name}'s new players ${f.offeredPoints}, ${t.received.name}'s ${f.receivedPoints}.`
         : `${head} No game weeks played before the trade.`;
@@ -261,9 +261,9 @@
   function sideScoresHTML(t, key) {
     const pick = m => key === "offered" ? m.offeredPoints : m.receivedPoints;
     const items = [];
-    if (t.faceValue) {
-      const v = fmt("faceValue", pick(t.faceValue));
-      items.push(`<span role="img" title="Face value: ${v} pts scored before the trade" aria-label="Face value ${v}">${SCALES}${v}</span>`);
+    if (t.trackRecord) {
+      const v = fmt("trackRecord", pick(t.trackRecord));
+      items.push(`<span role="img" title="Track record: ${v} pts scored before the trade" aria-label="Track record ${v}">${SCALES}${v}</span>`);
     }
     if (t.impact) {
       const v = fmt("impact", pick(t.impact));
@@ -291,7 +291,7 @@
 
   const cardHTML = t => `
     <article class="trade">
-      <div class="trade-head"><span class="gw">GW${t.gameWeek}</span><span class="scores">${badgeHTML("faceValue", t)}${badgeHTML("impact", t)}${badgeHTML("impactExt", t)}</span><time datetime="${esc(t.time)}">${fmtDate(t.time)}</time></div>
+      <div class="trade-head"><span class="gw">GW${t.gameWeek}</span><span class="scores">${badgeHTML("trackRecord", t)}${badgeHTML("impact", t)}${badgeHTML("impactExt", t)}</span><time datetime="${esc(t.time)}">${fmtDate(t.time)}</time></div>
       <div class="trade-body">
         ${sideHTML(t, "offered", "Proposed")}
         ${SWAP}
@@ -316,15 +316,15 @@
   const measureEl = document.getElementById("f-measure");
   let teamList = [];
   const HINTS = {
-    faceValue: "Net face value: each trade's face value score is added when the team's new players had scored more before the trade, and taken away when they hadn't.",
+    trackRecord: "Net track record: each trade's track record score is added when the team's new players had scored more before the trade, and taken away when they hadn't.",
     impact: "Average impact: the points per game week the team's traded-in players scored for it, averaged over its trades.",
     impactExt: "Average impact (extended): like average impact, but also counting whoever replaced the traded-in players later (by trade, waiver or free agent).",
   };
-  // Face value ranks by a net (+/−) advantage; impact by a plain average.
+  // Track record ranks by a net (+/−) advantage; impact by a plain average.
   const isAverage = () => measure === "impact" || measure === "impactExt";
 
   // La Esquina de la Estafa, one value per team:
-  //  - face value: + the trade's score when the team was favoured, − when the other side was
+  //  - track record: + the trade's score when the team was favoured, − when the other side was
   //    (0 for even or not-yet-scored trades)
   //  - impact: the team's own side impact averaged over its trades that have an impact value,
   //    so making more trades doesn't by itself push a team up (null = no trades: shown "—", last)
@@ -387,7 +387,7 @@
 
   const timeOf = t => Date.parse(t.time) || 0;
   const newest = (a, b) => timeOf(b) - timeOf(a) || b.id - a.id;
-  // Sort key per option: game week, or the selected fairness score (face value, impact, ...).
+  // Sort key per option: game week, or the selected fairness score (track record, impact, ...).
   // Order flips the key; ties follow the same direction in time (descending = newest first).
   // Trades without a score always go last, whichever the order.
   function sorter(sort, order) {
@@ -416,7 +416,7 @@
     const p = new URLSearchParams();
     if (team) p.set("team", team);
     if (team && role !== "both") p.set("as", role);
-    if (measure !== "faceValue") p.set("measure", MEASURES[measure].url);
+    if (measure !== "trackRecord") p.set("measure", MEASURES[measure].url);
     if (sort !== "gw") p.set("sort", sort);
     if (order !== "desc") p.set("order", order);
     const q = p.toString();
@@ -427,7 +427,7 @@
     const s = readState();
     measure = s.measure;
     roleField.disabled = !s.team; // "As" only means something once a team is picked
-    resetEl.hidden = !s.team && s.sort === "gw" && s.order === "desc" && s.measure === "faceValue";
+    resetEl.hidden = !s.team && s.sort === "gw" && s.order === "desc" && s.measure === "trackRecord";
     writeUrl(s);
     renderEstafa(s.team);
 
@@ -465,7 +465,8 @@
     const p = new URLSearchParams(location.search);
     if (teams.has(Number(p.get("team")))) teamEl.value = p.get("team");
     if (ROLES.includes(p.get("as"))) formEl.elements.role.value = p.get("as");
-    const fromUrl = p.get("measure") === "fairness" ? "face-value" : p.get("measure");
+    const LEGACY_MEASURES = { fairness: "track-record", "face-value": "track-record" }; // older names
+    const fromUrl = LEGACY_MEASURES[p.get("measure")] ?? p.get("measure");
     const key = Object.keys(MEASURES).find(k => MEASURES[k].url === fromUrl);
     if (key) measureEl.value = key;
     const [sort, order] = LEGACY_SORTS[p.get("sort")] ?? [p.get("sort"), p.get("order")];
@@ -477,7 +478,7 @@
     resetEl.addEventListener("click", () => {
       teamEl.value = "";
       formEl.elements.role.value = "both";
-      measureEl.value = "faceValue";
+      measureEl.value = "trackRecord";
       sortEl.value = "gw";
       orderEl.value = "desc";
       render();

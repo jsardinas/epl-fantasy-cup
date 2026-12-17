@@ -3,12 +3,12 @@ import { isAuthorized, unauthorized } from "../lib/auth.js";
 import { SEASON_ID } from "../lib/team-points.js";
 import { syncTrades } from "../lib/trades.js";
 import { syncPlayerPoints } from "../lib/player-points.js";
-import { scoreFaceValue } from "../lib/trade-face-value.js";
+import { scoreTrackRecord } from "../lib/trade-track-record.js";
 import { computeTradeImpact } from "../lib/trade-impact.js";
 
 /**
  * Saves all league trades (and the season's players), plus each player's points per finished
- * game week, then computes the trade fairness scores: face value (once per trade) and impact (rebuilt).
+ * game week, then computes the trade fairness scores: track record (once per trade) and impact (rebuilt).
  * Also run nightly by update-current-week; this endpoint is for running it on demand.
  */
 async function handle(request: Request): Promise<Response> {
@@ -23,8 +23,8 @@ async function handle(request: Request): Promise<Response> {
     const sql = neon(databaseUrl);
     const [synced, playerPoints] = await Promise.all([syncTrades(sql), syncPlayerPoints(sql)]);
     // Both need trades and player points saved first.
-    const [faceValue, impact] = await Promise.all([scoreFaceValue(sql), computeTradeImpact(sql)]);
-    return Response.json({ seasonId: SEASON_ID, ...synced, playerPoints, faceValue, impact });
+    const [trackRecord, impact] = await Promise.all([scoreTrackRecord(sql), computeTradeImpact(sql)]);
+    return Response.json({ seasonId: SEASON_ID, ...synced, playerPoints, trackRecord, impact });
   } catch (err) {
     console.error("sync-trades failed:", err);
     return Response.json({ error: "Trade sync failed, see function logs" }, { status: 500 });

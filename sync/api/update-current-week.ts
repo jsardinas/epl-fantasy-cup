@@ -6,7 +6,7 @@ import { fetchWeekPoints } from "../lib/week-score.js";
 import { updateCupPlaces } from "../lib/cup-places.js";
 import { syncTrades } from "../lib/trades.js";
 import { syncPlayerPoints } from "../lib/player-points.js";
-import { scoreFaceValue } from "../lib/trade-face-value.js";
+import { scoreTrackRecord } from "../lib/trade-track-record.js";
 import { computeTradeImpact } from "../lib/trade-impact.js";
 
 const TOTALS_SQL = `
@@ -100,12 +100,12 @@ async function handle(request: Request): Promise<Response> {
       playerPoints = { error: "Player points sync failed, see function logs" };
     }
     // Score new trades once both of the above are saved (skips trades it can't score yet).
-    let faceValue: Awaited<ReturnType<typeof scoreFaceValue>> | { error: string };
+    let trackRecord: Awaited<ReturnType<typeof scoreTrackRecord>> | { error: string };
     try {
-      faceValue = await scoreFaceValue(sql);
+      trackRecord = await scoreTrackRecord(sql);
     } catch (err) {
-      console.error("trade face value (nightly) failed:", err);
-      faceValue = { error: "Trade face value failed, see function logs" };
+      console.error("trade track record (nightly) failed:", err);
+      trackRecord = { error: "Trade track record failed, see function logs" };
     }
     // Trade impact grows every week a received player stays, so it's rebuilt every run.
     let impact: Awaited<ReturnType<typeof computeTradeImpact>> | { error: string };
@@ -123,7 +123,7 @@ async function handle(request: Request): Promise<Response> {
       placesWritten,
       trades,
       playerPoints,
-      faceValue,
+      trackRecord,
       impact,
       updated,
       mismatches,
