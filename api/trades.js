@@ -22,10 +22,12 @@ export default async function handler(req, res) {
       ? [{ seasonId: season }]
       : await sql`select max(season_id) as "seasonId" from trades`;
     if (seasonId == null) {
-      return res.status(200).json({ seasonId: null, trades: [] });
+      return res.status(200).json({ seasonId: null, teams: [], trades: [] });
     }
 
-    const rows = await sql`
+    // Every league team (incl. ones with no trades), for the advantage ranking.
+    const teamsQuery = sql`select epl_id as entry, name from teams where epl_id is not null order by name`;
+    const rowsQuery = sql`
       select t.id, t.game_week, t.offer_time, t.response_time, t.state,
              t.offered_entry, t.received_entry,
              a.name as offered_name,
@@ -42,6 +44,7 @@ export default async function handler(req, res) {
         left join players pout on pout.season_id = t.season_id and pout.id = i.element_out
        where t.season_id = ${seasonId}
        order by t.response_time desc nulls last, t.id desc, i.element_in`;
+    const [teams, rows] = await Promise.all([teamsQuery, rowsQuery]);
 
     const player = (id, name, club, pos) => ({ id, name: name ?? `Player ${id}`, club, position: pos });
     const byId = new Map();
@@ -75,7 +78,7 @@ export default async function handler(req, res) {
     const trades = [...byId.values()];
 
     res.setHeader("Cache-Control", "public, max-age=0, s-maxage=60");
-    return res.status(200).json({ seasonId, trades });
+    return res.status(200).json({ seasonId, teams, trades });
   } catch (err) {
     console.error("trades query failed", err);
     return res.status(500).json({ error: "Could not load trades" });
