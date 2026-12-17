@@ -151,10 +151,14 @@
     </label>
     <label class="field"><span>Sort by</span>
       <select id="f-sort">
-        <option value="gw-desc">Game week, newest first</option>
-        <option value="gw-asc">Game week, oldest first</option>
-        <option value="score-desc">Face value, biggest gap first</option>
-        <option value="score-asc">Face value, smallest gap first</option>
+        <option value="gw">Game week</option>
+        <option value="fairness">Fairness</option>
+      </select>
+    </label>
+    <label class="field"><span>Order</span>
+      <select id="f-order">
+        <option value="desc">Descending</option>
+        <option value="asc">Ascending</option>
       </select>
     </label>
     <button type="button" class="reset" id="f-reset" hidden>Clear filters</button>
@@ -283,6 +287,7 @@
   const teamEl = document.getElementById("f-team");
   const roleField = document.getElementById("f-role-field");
   const sortEl = document.getElementById("f-sort");
+  const orderEl = document.getElementById("f-order");
   const resetEl = document.getElementById("f-reset");
 
   const estafaEl = document.getElementById("estafa");
@@ -350,21 +355,31 @@
   }
 
   const ROLES = ["both", "proposer", "receiver"];
-  const SORTS = ["gw-desc", "gw-asc", "score-desc", "score-asc"];
-  const LEGACY_SORTS = { "fair-desc": "score-desc", "fair-asc": "score-asc" }; // links shared before the fairness score picker
+  const SORTS = ["gw", "fairness"];
+  const ORDERS = ["desc", "asc"];
+  // Links shared before the Order dropdown had both in ?sort= ("fair-*" predates the score picker).
+  const LEGACY_SORTS = {
+    "gw-desc": ["gw", "desc"], "gw-asc": ["gw", "asc"],
+    "score-desc": ["fairness", "desc"], "score-asc": ["fairness", "asc"],
+    "fair-desc": ["fairness", "desc"], "fair-asc": ["fairness", "asc"],
+  };
   const ROLE_TEXT = { both: "", proposer: " as proposer", receiver: " as receiver" };
   let all = [];
 
   const timeOf = t => Date.parse(t.time) || 0;
-  // Ties always fall back to newest first (by date, then id).
   const newest = (a, b) => timeOf(b) - timeOf(a) || b.id - a.id;
-  const SORTERS = {
-    "gw-desc": (a, b) => b.gameWeek - a.gameWeek || newest(a, b),
-    "gw-asc": (a, b) => a.gameWeek - b.gameWeek || -newest(a, b),
-    // By the selected measure's score; trades without one always go last.
-    "score-desc": (a, b) => (b[measure]?.score ?? -1) - (a[measure]?.score ?? -1) || newest(a, b),
-    "score-asc": (a, b) => (a[measure]?.score ?? Infinity) - (b[measure]?.score ?? Infinity) || newest(a, b),
-  };
+  // Sort key per option: game week, or the selected fairness score (face value, impact, ...).
+  // Order flips the key; ties follow the same direction in time (descending = newest first).
+  // Trades without a score always go last, whichever the order.
+  function sorter(sort, order) {
+    const dir = order === "asc" ? -1 : 1;
+    const key = sort === "gw" ? t => t.gameWeek : t => t[measure]?.score;
+    return (a, b) => {
+      const ka = key(a), kb = key(b);
+      if ((ka == null) !== (kb == null)) return ka == null ? 1 : -1;
+      return dir * ((kb ?? 0) - (ka ?? 0)) || dir * newest(a, b);
+    };
+  }
 
   // Current choices from the controls ("" team = all teams).
   function readState() {
@@ -373,16 +388,18 @@
       role: formEl.elements.role.value || "both",
       measure: measureEl.value,
       sort: sortEl.value,
+      order: orderEl.value,
     };
   }
 
-  // Choices are mirrored in the URL (?team=&as=&measure=&sort=) so a view can be shared or reloaded.
-  function writeUrl({ team, role, measure, sort }) {
+  // Choices are mirrored in the URL (?team=&as=&measure=&sort=&order=) so a view can be shared or reloaded.
+  function writeUrl({ team, role, measure, sort, order }) {
     const p = new URLSearchParams();
     if (team) p.set("team", team);
     if (team && role !== "both") p.set("as", role);
     if (measure !== "faceValue") p.set("measure", MEASURES[measure].url);
-    if (sort !== "gw-desc") p.set("sort", sort);
+    if (sort !== "gw") p.set("sort", sort);
+    if (order !== "desc") p.set("order", order);
     const q = p.toString();
     history.replaceState(null, "", q ? `?${q}` : location.pathname);
   }
@@ -390,11 +407,8 @@
   function render() {
     const s = readState();
     measure = s.measure;
-    const name = MEASURES[measure].name;
-    sortEl.options[2].textContent = `${name}, biggest gap first`;
-    sortEl.options[3].textContent = `${name}, smallest gap first`;
     roleField.disabled = !s.team; // "As" only means something once a team is picked
-    resetEl.hidden = !s.team && s.sort === "gw-desc" && s.measure === "faceValue";
+    resetEl.hidden = !s.team && s.sort === "gw" && s.order === "desc" && s.measure === "faceValue";
     writeUrl(s);
     renderEstafa(s.team);
 
@@ -402,7 +416,7 @@
     const shown = all.filter(t => !s.team
       || (s.role !== "receiver" && t.offered.entry === entry)
       || (s.role !== "proposer" && t.received.entry === entry)
-    ).sort(SORTERS[s.sort]);
+    ).sort(sorter(s.sort, s.order));
 
     const total = all.length;
     if (!s.team) {
@@ -435,8 +449,9 @@
     const fromUrl = p.get("measure") === "fairness" ? "face-value" : p.get("measure");
     const key = Object.keys(MEASURES).find(k => MEASURES[k].url === fromUrl);
     if (key) measureEl.value = key;
-    const sort = LEGACY_SORTS[p.get("sort")] ?? p.get("sort");
+    const [sort, order] = LEGACY_SORTS[p.get("sort")] ?? [p.get("sort"), p.get("order")];
     if (SORTS.includes(sort)) sortEl.value = sort;
+    if (ORDERS.includes(order)) orderEl.value = order;
 
     formEl.addEventListener("change", render);
     formEl.addEventListener("submit", e => e.preventDefault());
@@ -444,7 +459,8 @@
       teamEl.value = "";
       formEl.elements.role.value = "both";
       measureEl.value = "faceValue";
-      sortEl.value = "gw-desc";
+      sortEl.value = "gw";
+      orderEl.value = "desc";
       render();
       teamEl.focus();
     });
