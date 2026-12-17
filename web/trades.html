@@ -90,7 +90,7 @@
 .estafa .net { font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); }
 .estafa .net.up { color: var(--move-up); }
 .estafa .net.down { color: var(--move-down); }
-.estafa .net.total { color: var(--ink); } /* totals aren't gains or losses, so no green/red */
+.estafa .net.total { color: var(--ink); } /* averages aren't gains or losses, so no green/red */
 .empty { background: var(--surface); border: 1px dashed var(--line); border-radius: 12px; padding: 28px 20px; text-align: center; color: var(--muted); }
 /* Very narrow phones: stack the two sides */
 @media (max-width: 420px) {
@@ -294,33 +294,39 @@
   let teamList = [];
   const HINTS = {
     faceValue: "Net face value: each trade's face value score is added when the team's new players had scored more before the trade, and taken away when they hadn't.",
-    impact: "Total impact: the points per game week the team's traded-in players scored for it, added up over all its trades.",
+    impact: "Average impact: the points per game week the team's traded-in players scored for it, averaged over its trades.",
   };
-  // Face value ranks by a net (+/−) advantage; impact by a plain total.
-  const isTotal = () => measure === "impact";
+  // Face value ranks by a net (+/−) advantage; impact by a plain average.
+  const isAverage = () => measure === "impact";
 
   // La Esquina de la Estafa, one value per team:
   //  - face value: + the trade's score when the team was favoured, − when the other side was
   //    (0 for even or not-yet-scored trades)
-  //  - impact: the team's own side impact summed over its trades (not the gap)
+  //  - impact: the team's own side impact averaged over its trades that have an impact value,
+  //    so making more trades doesn't by itself push a team up (null = no trades: shown "—", last)
   // Ranked high to low, ties share a rank (then more trades, then name A–Z).
   function buildRanking() {
-    const byEntry = new Map(teamList.map(t => [t.entry, { entry: t.entry, name: t.name, net: 0, trades: 0 }]));
-    const row = side => byEntry.get(side.entry)
-      ?? byEntry.set(side.entry, { entry: side.entry, name: side.name, net: 0, trades: 0 }).get(side.entry);
+    const blank = t => ({ entry: t.entry, name: t.name, net: 0, trades: 0, scored: 0 });
+    const byEntry = new Map(teamList.map(t => [t.entry, blank(t)]));
+    const row = side => byEntry.get(side.entry) ?? byEntry.set(side.entry, blank(side)).get(side.entry);
     for (const t of all) {
       const m = t[measure];
       for (const [key, side] of [["offered", t.offered], ["received", t.received]]) {
         const r = row(side);
         r.trades++;
         if (!m) continue;
-        if (isTotal()) r.net += key === "offered" ? m.offeredPoints : m.receivedPoints;
+        r.scored++;
+        if (isAverage()) r.net += key === "offered" ? m.offeredPoints : m.receivedPoints;
         else if (m.favors) r.net += m.favors === key ? m.score : -m.score;
       }
     }
-    // Impact scores have a decimal: round the sums so float noise can't break ties.
-    for (const r of byEntry.values()) r.net = Math.round(r.net * 10) / 10;
-    const list = [...byEntry.values()].sort((a, b) => b.net - a.net || b.trades - a.trades || a.name.localeCompare(b.name));
+    for (const r of byEntry.values()) {
+      if (isAverage()) r.net = r.scored ? r.net / r.scored : null;
+      // Impact has decimals: round so float noise can't break ties.
+      if (r.net != null) r.net = Math.round(r.net * 10) / 10;
+    }
+    const val = r => r.net ?? -Infinity;
+    const list = [...byEntry.values()].sort((a, b) => (val(b) > val(a)) - (val(b) < val(a)) || b.trades - a.trades || a.name.localeCompare(b.name));
     list.forEach((r, i) => { r.rank = i > 0 && list[i - 1].net === r.net ? list[i - 1].rank : i + 1; });
     return list;
   }
@@ -337,8 +343,8 @@
           <span class="nm">${esc(r.name)}</span>
           <span class="ct">${r.trades ? `${r.trades} trade${r.trades === 1 ? "" : "s"}` : "No trades"}</span>
         </button>
-        ${isTotal()
-          ? `<span class="net total" aria-label="Total ${MEASURES[measure].name.toLowerCase()} ${r.net}">${fmt(measure, r.net)}</span>`
+        ${isAverage()
+          ? `<span class="net total" aria-label="${r.net == null ? "No trades" : `Average ${MEASURES[measure].name.toLowerCase()} ${r.net}`}">${r.net == null ? "—" : fmt(measure, r.net)}</span>`
           : `<span class="net ${r.net > 0 ? "up" : r.net < 0 ? "down" : ""}" aria-label="Net ${MEASURES[measure].name.toLowerCase()} ${r.net}">${fmtNet(r.net)}</span>`}
       </li>`).join("");
   }
