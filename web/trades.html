@@ -90,6 +90,7 @@
 .estafa .net { font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); }
 .estafa .net.up { color: var(--move-up); }
 .estafa .net.down { color: var(--move-down); }
+.estafa .net.total { color: var(--ink); } /* totals aren't gains or losses, so no green/red */
 .empty { background: var(--surface); border: 1px dashed var(--line); border-radius: 12px; padding: 28px 20px; text-align: center; color: var(--muted); }
 /* Very narrow phones: stack the two sides */
 @media (max-width: 420px) {
@@ -293,12 +294,16 @@
   let teamList = [];
   const HINTS = {
     faceValue: "Net face value: each trade's face value score is added when the team's new players had scored more before the trade, and taken away when they hadn't.",
-    impact: "Net impact: each trade's impact gap (points per game week the new players scored for their team) is added when the team came out ahead, and taken away when it didn't.",
+    impact: "Total impact: the points per game week the team's traded-in players scored for it, added up over all its trades.",
   };
+  // Face value ranks by a net (+/−) advantage; impact by a plain total.
+  const isTotal = () => measure === "impact";
 
-  // La Esquina de la Estafa: for every team, + the trade's score (in the selected measure) when
-  // the team was favoured, − when the other side was, 0 for even or not-yet-computed trades.
-  // Ranked by net advantage, ties share a rank (then more trades, then name A–Z).
+  // La Esquina de la Estafa, one value per team:
+  //  - face value: + the trade's score when the team was favoured, − when the other side was
+  //    (0 for even or not-yet-scored trades)
+  //  - impact: the team's own side impact summed over its trades (not the gap)
+  // Ranked high to low, ties share a rank (then more trades, then name A–Z).
   function buildRanking() {
     const byEntry = new Map(teamList.map(t => [t.entry, { entry: t.entry, name: t.name, net: 0, trades: 0 }]));
     const row = side => byEntry.get(side.entry)
@@ -308,7 +313,9 @@
       for (const [key, side] of [["offered", t.offered], ["received", t.received]]) {
         const r = row(side);
         r.trades++;
-        if (m?.favors) r.net += m.favors === key ? m.score : -m.score;
+        if (!m) continue;
+        if (isTotal()) r.net += key === "offered" ? m.offeredPoints : m.receivedPoints;
+        else if (m.favors) r.net += m.favors === key ? m.score : -m.score;
       }
     }
     // Impact scores have a decimal: round the sums so float noise can't break ties.
@@ -330,7 +337,9 @@
           <span class="nm">${esc(r.name)}</span>
           <span class="ct">${r.trades ? `${r.trades} trade${r.trades === 1 ? "" : "s"}` : "No trades"}</span>
         </button>
-        <span class="net ${r.net > 0 ? "up" : r.net < 0 ? "down" : ""}" aria-label="Net ${MEASURES[measure].name.toLowerCase()} ${r.net}">${fmtNet(r.net)}</span>
+        ${isTotal()
+          ? `<span class="net total" aria-label="Total ${MEASURES[measure].name.toLowerCase()} ${r.net}">${fmt(measure, r.net)}</span>`
+          : `<span class="net ${r.net > 0 ? "up" : r.net < 0 ? "down" : ""}" aria-label="Net ${MEASURES[measure].name.toLowerCase()} ${r.net}">${fmtNet(r.net)}</span>`}
       </li>`).join("");
   }
 
