@@ -32,7 +32,8 @@ export default async function handler(req, res) {
              b.name as received_name,
              i.element_in, i.element_out,
              pin.web_name as in_name, pin.club_short as in_club, pin.position as in_pos,
-             pout.web_name as out_name, pout.club_short as out_club, pout.position as out_pos
+             pout.web_name as out_name, pout.club_short as out_club, pout.position as out_pos,
+             t.offered_points, t.received_points, t.fairness_score, t.favors
         from trades t
         join trade_items i on i.trade_id = t.id
         left join teams a on a.epl_id = t.offered_entry
@@ -57,15 +58,24 @@ export default async function handler(req, res) {
           received: { entry: r.received_entry, name: r.received_name ?? `Entry ${r.received_entry}` },
           offeredGets: [], // players the proposing team receives
           receivedGets: [], // players the accepting team receives
+          // Stored once by the sync (see migrations/006). Null until the trade is scored.
+          fairness: r.fairness_score == null ? null : {
+            score: r.fairness_score,
+            favors: r.favors, // "offered" | "received" | null (fair)
+            offeredPoints: r.offered_points,
+            receivedPoints: r.received_points,
+            throughGameWeek: r.game_week - 1, // points counted from GW1 to here
+          },
         };
         byId.set(r.id, t);
       }
       t.offeredGets.push(player(r.element_in, r.in_name, r.in_club, r.in_pos));
       t.receivedGets.push(player(r.element_out, r.out_name, r.out_club, r.out_pos));
     }
+    const trades = [...byId.values()];
 
     res.setHeader("Cache-Control", "public, max-age=0, s-maxage=60");
-    return res.status(200).json({ seasonId, trades: [...byId.values()] });
+    return res.status(200).json({ seasonId, trades });
   } catch (err) {
     console.error("trades query failed", err);
     return res.status(500).json({ error: "Could not load trades" });
