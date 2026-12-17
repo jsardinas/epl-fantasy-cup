@@ -23,6 +23,15 @@ cd sync && npm install   # needs sync/.env.local with DATABASE_URL and CRON_SECR
 cd sync && npm run typecheck
 ```
 
+## Deploying
+
+Both Vercel projects are connected to this GitHub repo, each with its own Root Directory (`web` and `sync`):
+
+- **Push to `master`** deploys both projects to production.
+- **Push any other branch** to get preview deployments of both.
+
+The sync's nightly crons are defined in [`sync/vercel.json`](sync/vercel.json).
+
 ## Database migrations
 
 Files in `db/migrations/` are plain SQL, applied by hand in number order. A migration that removes or renames something the live code still uses must wait until both projects are deployed (see 008 and 009).
