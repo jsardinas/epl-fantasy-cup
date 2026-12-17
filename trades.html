@@ -39,6 +39,24 @@
 .pos-DEF { color: var(--ga); background: var(--ga-soft); }
 .pos-MID { color: var(--head-blue); background: var(--head-blue-soft); }
 .pos-FWD { color: var(--head-red); background: var(--head-red-soft); }
+/* Filter + sort toolbar */
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; margin: 18px 0 16px; }
+.filters .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; border: 0; margin: 0; padding: 0; }
+.filters .field > span, .filters legend { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 0; margin-bottom: 4px; }
+.filters select { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 30px 7px 10px; max-width: 100%;
+  appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%235d6a80' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 9px center; background-size: 12px; }
+.filters select:focus-visible, .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.seg span { display: block; padding: 7px 12px; font-size: 14px; color: var(--muted); border-left: 1px solid var(--line); }
+.seg label:first-child span { border-left: 0; }
+.seg input:checked + span { background: var(--head-blue-soft); color: var(--head-blue); font-weight: 600; }
+.seg-field:disabled .seg { opacity: .5; }
+.seg-field:disabled input { cursor: not-allowed; }
+.filters .reset { font: inherit; font-size: 13px; color: var(--accent); background: none; border: 0; padding: 8px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.filters .reset[hidden] { display: none; }
 .empty { background: var(--surface); border: 1px dashed var(--line); border-radius: 12px; padding: 28px 20px; text-align: center; color: var(--muted); }
 /* Very narrow phones: stack the two sides */
 @media (max-width: 420px) {
@@ -77,7 +95,30 @@
     </div>
   </header>
 
-  <section class="trades" id="trades" aria-label="Trades, newest first"></section>
+  <form class="filters" id="filters" aria-label="Filter and sort trades" hidden>
+    <label class="field"><span>Team</span>
+      <select id="f-team"><option value="">All teams</option></select>
+    </label>
+    <fieldset class="field seg-field" id="f-role-field" disabled>
+      <legend>As</legend>
+      <div class="seg">
+        <label><input type="radio" name="role" value="both" checked><span>Both</span></label>
+        <label><input type="radio" name="role" value="proposer"><span>Proposer</span></label>
+        <label><input type="radio" name="role" value="receiver"><span>Receiver</span></label>
+      </div>
+    </fieldset>
+    <label class="field"><span>Sort by</span>
+      <select id="f-sort">
+        <option value="gw-desc">Game week, newest first</option>
+        <option value="gw-asc">Game week, oldest first</option>
+        <option value="fair-desc">Fairness, least fair first</option>
+        <option value="fair-asc">Fairness, fairest first</option>
+      </select>
+    </label>
+    <button type="button" class="reset" id="f-reset" hidden>Clear filters</button>
+  </form>
+
+  <section class="trades" id="trades" aria-label="Trades"></section>
 </div>
 
 <script>
@@ -135,15 +176,114 @@
 
   const statusEl = document.getElementById("trades-status");
   const listEl = document.getElementById("trades");
+  const formEl = document.getElementById("filters");
+  const teamEl = document.getElementById("f-team");
+  const roleField = document.getElementById("f-role-field");
+  const sortEl = document.getElementById("f-sort");
+  const resetEl = document.getElementById("f-reset");
+
+  const ROLES = ["both", "proposer", "receiver"];
+  const SORTS = ["gw-desc", "gw-asc", "fair-desc", "fair-asc"];
+  const ROLE_TEXT = { both: "", proposer: " as proposer", receiver: " as receiver" };
+  let all = [];
+
+  const timeOf = t => Date.parse(t.time) || 0;
+  // Ties always fall back to newest first (by date, then id).
+  const newest = (a, b) => timeOf(b) - timeOf(a) || b.id - a.id;
+  const SORTERS = {
+    "gw-desc": (a, b) => b.gameWeek - a.gameWeek || newest(a, b),
+    "gw-asc": (a, b) => a.gameWeek - b.gameWeek || -newest(a, b),
+    // Unscored trades (fairness null) always go last.
+    "fair-desc": (a, b) => (b.fairness?.score ?? -1) - (a.fairness?.score ?? -1) || newest(a, b),
+    "fair-asc": (a, b) => (a.fairness?.score ?? Infinity) - (b.fairness?.score ?? Infinity) || newest(a, b),
+  };
+
+  // Current choices from the controls ("" team = all teams).
+  function readState() {
+    return {
+      team: teamEl.value,
+      role: formEl.elements.role.value || "both",
+      sort: sortEl.value,
+    };
+  }
+
+  // Choices are mirrored in the URL (?team=&as=&sort=) so a filtered view can be shared or reloaded.
+  function writeUrl({ team, role, sort }) {
+    const p = new URLSearchParams();
+    if (team) p.set("team", team);
+    if (team && role !== "both") p.set("as", role);
+    if (sort !== "gw-desc") p.set("sort", sort);
+    const q = p.toString();
+    history.replaceState(null, "", q ? `?${q}` : location.pathname);
+  }
+
+  function render() {
+    const s = readState();
+    roleField.disabled = !s.team; // "As" only means something once a team is picked
+    resetEl.hidden = !s.team && s.sort === "gw-desc";
+    writeUrl(s);
+
+    const entry = Number(s.team);
+    const shown = all.filter(t => !s.team
+      || (s.role !== "receiver" && t.offered.entry === entry)
+      || (s.role !== "proposer" && t.received.entry === entry)
+    ).sort(SORTERS[s.sort]);
+
+    const total = all.length;
+    if (!s.team) {
+      statusEl.textContent = `${total} completed trade${total === 1 ? "" : "s"} since the start of the season.`;
+    } else {
+      const name = teamEl.selectedOptions[0]?.dataset.name ?? "";
+      statusEl.textContent = `${shown.length} of ${total} trades with ${name}${ROLE_TEXT[s.role]}.`;
+    }
+    listEl.innerHTML = shown.length
+      ? shown.map(cardHTML).join("")
+      : `<div class="empty">No trades match these filters.</div>`;
+  }
+
+  function setupFilters() {
+    // Teams that appear in any trade, A–Z, with how many trades they were part of.
+    const teams = new Map();
+    for (const t of all) for (const side of [t.offered, t.received]) {
+      const e = teams.get(side.entry) ?? { name: side.name, n: 0 };
+      e.n++;
+      teams.set(side.entry, e);
+    }
+    const opts = [...teams].sort((a, b) => a[1].name.localeCompare(b[1].name));
+    teamEl.insertAdjacentHTML("beforeend", opts.map(([entry, { name, n }]) =>
+      `<option value="${entry}" data-name="${esc(name)}">${esc(name)} (${n})</option>`).join(""));
+
+    // Start from the URL, ignoring anything that isn't a valid choice.
+    const p = new URLSearchParams(location.search);
+    if (teams.has(Number(p.get("team")))) teamEl.value = p.get("team");
+    if (ROLES.includes(p.get("as"))) formEl.elements.role.value = p.get("as");
+    if (SORTS.includes(p.get("sort"))) sortEl.value = p.get("sort");
+
+    formEl.addEventListener("change", render);
+    formEl.addEventListener("submit", e => e.preventDefault());
+    resetEl.addEventListener("click", () => {
+      teamEl.value = "";
+      formEl.elements.role.value = "both";
+      sortEl.value = "gw-desc";
+      render();
+      teamEl.focus();
+    });
+    formEl.hidden = false;
+  }
 
   async function load() {
     try {
       const r = await fetch("/api/trades", { headers: { accept: "application/json" } });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
-      const n = data.trades.length;
-      statusEl.textContent = n ? `${n} completed trade${n === 1 ? "" : "s"} since the start of the season, newest first.` : "No trades yet this season.";
-      listEl.innerHTML = n ? data.trades.map(cardHTML).join("") : `<div class="empty">No trades yet.</div>`;
+      all = data.trades;
+      if (!all.length) {
+        statusEl.textContent = "No trades yet this season.";
+        listEl.innerHTML = `<div class="empty">No trades yet.</div>`;
+        return;
+      }
+      setupFilters();
+      render();
     } catch (e) {
       statusEl.textContent = `Couldn't load trades (${e.message}).`;
     }
