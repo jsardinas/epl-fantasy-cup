@@ -5,6 +5,8 @@ import { getLinkedTeams, SEASON_ID, upsertTeamPointsQuery } from "../lib/team-po
 import { fetchWeekPoints } from "../lib/week-score.js";
 import { updateCupPlaces } from "../lib/cup-places.js";
 import { syncTrades } from "../lib/trades.js";
+import { syncPlayerPoints } from "../lib/player-points.js";
+import { scoreTrades } from "../lib/trade-fairness.js";
 
 const TOTALS_SQL = `
   UPDATE teams
@@ -88,6 +90,22 @@ async function handle(request: Request): Promise<Response> {
       console.error("trade sync (nightly) failed:", err);
       trades = { error: "Trade sync failed, see function logs" };
     }
+    // Per-player week points, for trade fairness. Same rule: report, don't fail the run.
+    let playerPoints: Awaited<ReturnType<typeof syncPlayerPoints>> | { error: string };
+    try {
+      playerPoints = await syncPlayerPoints(sql);
+    } catch (err) {
+      console.error("player points sync (nightly) failed:", err);
+      playerPoints = { error: "Player points sync failed, see function logs" };
+    }
+    // Score new trades once both of the above are saved (skips trades it can't score yet).
+    let fairness: Awaited<ReturnType<typeof scoreTrades>> | { error: string };
+    try {
+      fairness = await scoreTrades(sql);
+    } catch (err) {
+      console.error("trade fairness (nightly) failed:", err);
+      fairness = { error: "Trade fairness failed, see function logs" };
+    }
 
     return Response.json({
       seasonId: SEASON_ID,
@@ -95,6 +113,8 @@ async function handle(request: Request): Promise<Response> {
       gameWeekFinished: game.current_event_finished,
       placesWritten,
       trades,
+      playerPoints,
+      fairness,
       updated,
       mismatches,
       unmatchedEntries,
