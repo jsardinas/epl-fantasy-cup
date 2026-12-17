@@ -14,16 +14,25 @@
 /* Trades: one card per completed trade, newest first. Data from /api/trades. */
 .trades { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; }
 .trade { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; min-width: 0; }
-/* Header: GW | fairness (centred above the swap icon) | date */
+/* Header: GW | fairness score badges (centred above the swap icon) | date */
 .trade-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .trade-head .gw { font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; letter-spacing: .03em; color: var(--head-blue); }
 .trade-head time { justify-self: end; }
-/* Fairness: scales + score + arrow pointing at the favoured side (left = proposer, right = accepter) */
-.fair { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--bg); color: var(--ink); font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; cursor: default; }
-.fair svg { width: 16px; height: 16px; flex: none; }
-.fair .scales { color: var(--muted); }
-.fair .dir { color: var(--head-blue); }
-.fair .dir.to-received { transform: scaleX(-1); }
+/* Fairness score badge (face value, impact, ...): icon + score + arrow pointing at the favoured side (left = proposer, right = accepter) */
+.score-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--bg); color: var(--ink); font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; cursor: default; }
+.score-badge svg { width: 16px; height: 16px; flex: none; }
+.score-badge .ico { color: var(--muted); }
+.scores { display: inline-flex; align-items: center; gap: 4px; }
+/* The measure picked in the toolbar keeps the pill; the other badge is plainer */
+.score-badge.off { background: none; color: var(--muted); }
+.score-badge.off .dir { color: var(--muted); }
+/* Impact per player (right of the name) and per side (under the players) */
+.players .ip { margin-left: auto; padding-left: 6px; font-family: var(--font-display); font-size: .95rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.side-impact { display: flex; align-items: center; gap: 4px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 12px; color: var(--muted); }
+.side-impact svg { width: 13px; height: 13px; flex: none; }
+.side-impact b { font-family: var(--font-display); font-size: 1.05rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.score-badge .dir { color: var(--head-blue); }
+.score-badge .dir.to-received { transform: scaleX(-1); }
 .trade-body { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; padding: 6px; align-items: stretch; }
 .side { padding: 8px 10px 10px; border-radius: 8px; }
 .side.favored { background: color-mix(in srgb, var(--head-blue) 7%, transparent); }
@@ -86,8 +95,8 @@
   .trade-body { grid-template-columns: minmax(0, 1fr); }
   .swap { transform: rotate(90deg); justify-self: center; }
   /* Sides are stacked here, so point up (proposer) / down (accepter) */
-  .fair .dir { transform: rotate(90deg); }
-  .fair .dir.to-received { transform: rotate(-90deg); }
+  .score-badge .dir { transform: rotate(90deg); }
+  .score-badge .dir.to-received { transform: rotate(-90deg); }
 }
 </style>
 </head>
@@ -132,12 +141,18 @@
         <label><input type="radio" name="role" value="receiver"><span>Receiver</span></label>
       </div>
     </fieldset>
+    <label class="field"><span>Fairness score</span>
+      <select id="f-measure">
+        <option value="faceValue">Face value</option>
+        <option value="impact">Impact</option>
+      </select>
+    </label>
     <label class="field"><span>Sort by</span>
       <select id="f-sort">
         <option value="gw-desc">Game week, newest first</option>
         <option value="gw-asc">Game week, oldest first</option>
-        <option value="fair-desc">Fairness, least fair first</option>
-        <option value="fair-asc">Fairness, fairest first</option>
+        <option value="score-desc">Face value, biggest gap first</option>
+        <option value="score-asc">Face value, smallest gap first</option>
       </select>
     </label>
     <button type="button" class="reset" id="f-reset" hidden>Clear filters</button>
@@ -148,7 +163,7 @@
 
   <aside class="estafa" id="estafa" aria-labelledby="estafa-h" hidden>
     <h2 id="estafa-h">La Esquina de la Estafa</h2>
-    <p class="hint">Net trade advantage: each trade's fairness score is added when the team came out ahead and taken away when it didn't. Tap a team to see its trades.</p>
+    <p class="hint" id="estafa-hint"></p>
     <ol id="estafa-list"></ol>
   </aside>
   </div>
@@ -161,51 +176,83 @@
   const fmtDate = iso => iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
   const SWAP = `<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14m0 0-3.5-3.5M18 8l-3.5 3.5M20 16H6m0 0 3.5-3.5M6 16l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-  const SCALES = `<svg class="scales" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5V20M8 20h8M5 7h14M5 7l-3 6M5 7l3 6M19 7l-3 6M19 7l3 6"/><path d="M2 13h6a3 3 0 0 1-6 0zM16 13h6a3 3 0 0 1-6 0z"/><circle cx="12" cy="4" r="1"/></g></svg>`;
+  const BOLT = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+  const SCALES = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5V20M8 20h8M5 7h14M5 7l-3 6M5 7l3 6M19 7l-3 6M19 7l3 6"/><path d="M2 13h6a3 3 0 0 1-6 0zM16 13h6a3 3 0 0 1-6 0z"/><circle cx="12" cy="4" r="1"/></g></svg>`;
   const ARROW = cls => `<svg class="dir ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m0 0 5-5m-5 5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-  // Fairness is stored by the sync: |points the players each side received had scored before the
-  // trade's week|, favouring the side whose new players scored more (favors null = fair).
-  // t.fairness is null for a trade not scored yet: no badge, no tint.
-  function fairHTML(t) {
-    const f = t.fairness;
-    if (!f) return `<span></span>`; // keeps the date in the header's right column
-    const upTo = f.throughGameWeek >= 1 ? `GW1–${f.throughGameWeek}` : "no game weeks played yet";
-    const totals = f.throughGameWeek >= 1
-      ? ` ${t.offered.name}'s new players: ${f.offeredPoints} pts, ${t.received.name}'s: ${f.receivedPoints} pts (${upTo}).`
-      : ` (${upTo})`;
-    const label = (f.favors ? `Fairness ${f.score}, favours ${t[f.favors].name}.` : `Fairness ${f.score}, fair trade.`) + totals;
+  // Fairness scores, all stored by the sync and shaped { score, favors, offeredPoints,
+  // receivedPoints, throughGameWeek } (null = not computed yet: no badge, no tint):
+  //  - faceValue: points the players each side received had scored BEFORE the trade's week
+  //  - impact:   points they scored FOR the receiving team, from the trade until they left it
+  // The one picked in the toolbar drives the tint, the score sort and La Esquina de la Estafa.
+  // `url` is how each appears in ?measure= (old links used "fairness" for face value).
+  const MEASURES = {
+    faceValue: { name: "Face value", icon: SCALES, url: "face-value" },
+    impact: { name: "Impact", icon: BOLT, url: "impact" },
+  };
+  let measure = "faceValue";
+
+  function measureLabel(key, t) {
+    const f = t[key];
+    const head = f.favors ? `${MEASURES[key].name} ${f.score}, favours ${t[f.favors].name}.` : `${MEASURES[key].name} ${f.score}, even.`;
+    if (key === "faceValue") {
+      return f.throughGameWeek >= 1
+        ? `${head} Points before the trade (GW1–${f.throughGameWeek}): ${t.offered.name}'s new players ${f.offeredPoints}, ${t.received.name}'s ${f.receivedPoints}.`
+        : `${head} No game weeks played before the trade.`;
+    }
+    return `${head} Points for the team that got them, from the trade until they left (through GW${f.throughGameWeek}): ${t.offered.name} ${f.offeredPoints}, ${t.received.name} ${f.receivedPoints}.`;
+  }
+
+  function badgeHTML(key, t) {
+    const f = t[key];
+    if (!f) return "";
+    const label = measureLabel(key, t);
     const mark = f.favors ? ARROW(`to-${f.favors}`) : "";
-    return `<span class="fair" role="img" aria-label="${esc(label)}" title="${esc(label)}">${SCALES}<span>${f.score}</span>${mark}</span>`;
+    return `<span class="score-badge${key === measure ? "" : " off"}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${MEASURES[key].icon}<span>${f.score}</span>${mark}</span>`;
   }
 
-  function playersHTML(list) {
+  // When a received player's impact was counted, in words.
+  function spellText(p, through) {
+    const { fromGw, toGw } = p.impact;
+    if (toGw != null && toGw < fromGw) return "left before playing a week for the team";
+    if (fromGw > through) return `joined for GW${fromGw}, no finished weeks yet`;
+    if (toGw == null) return fromGw === through ? `GW${fromGw}, still on the team` : `GW${fromGw}–${through}, still on the team`;
+    return fromGw === toGw ? `GW${fromGw}, then left` : `GW${fromGw}–${toGw}, then left`;
+  }
+
+  function playersHTML(list, through) {
     const sorted = [...list].sort((a, b) => (POS_ORDER[a.position] ?? 9) - (POS_ORDER[b.position] ?? 9) || a.name.localeCompare(b.name));
-    return `<ul class="players">${sorted.map(p => `
+    return `<ul class="players">${sorted.map(p => {
+      const ip = p.impact ? `<span class="ip" title="${esc(`Impact ${p.impact.points} pts (${spellText(p, through)})`)}">${p.impact.points}</span>` : "";
+      return `
       <li><span class="pos pos-${esc(p.position)}">${esc(p.position || "?")}</span>
-        <span class="nm">${esc(p.name)}</span><span class="club">${esc(p.club)}</span></li>`).join("")}</ul>`;
+        <span class="nm">${esc(p.name)}</span><span class="club">${esc(p.club)}</span>${ip}</li>`;
+    }).join("")}</ul>`;
   }
 
-  // One side of a trade: the team and the players it received.
-  const sideHTML = (team, gets, role, favored) => `
+  // One side of a trade: the team, the players it received and their total impact.
+  const sideHTML = (t, key, role) => {
+    const team = t[key], gets = key === "offered" ? t.offeredGets : t.receivedGets;
+    const imp = t.impact;
+    const favored = t[measure]?.favors === key;
+    return `
     <div class="side${favored ? " favored" : ""}">
       <h3>${esc(team.name)}</h3>
       <span class="role">${role} · receives</span>
-      ${playersHTML(gets)}
+      ${playersHTML(gets, imp?.throughGameWeek ?? 0)}
+      ${imp ? `<div class="side-impact">${BOLT}Impact <b>${key === "offered" ? imp.offeredPoints : imp.receivedPoints}</b> pts</div>` : ""}
     </div>`;
+  };
 
-  const cardHTML = t => {
-    const favors = t.fairness?.favors;
-    return `
+  const cardHTML = t => `
     <article class="trade">
-      <div class="trade-head"><span class="gw">GW${t.gameWeek}</span>${fairHTML(t)}<time datetime="${esc(t.time)}">${fmtDate(t.time)}</time></div>
+      <div class="trade-head"><span class="gw">GW${t.gameWeek}</span><span class="scores">${badgeHTML("faceValue", t)}${badgeHTML("impact", t)}</span><time datetime="${esc(t.time)}">${fmtDate(t.time)}</time></div>
       <div class="trade-body">
-        ${sideHTML(t.offered, t.offeredGets, "Proposed", favors === "offered")}
+        ${sideHTML(t, "offered", "Proposed")}
         ${SWAP}
-        ${sideHTML(t.received, t.receivedGets, "Accepted", favors === "received")}
+        ${sideHTML(t, "received", "Accepted")}
       </div>
     </article>`;
-  };
 
   const statusEl = document.getElementById("trades-status");
   const listEl = document.getElementById("trades");
@@ -219,19 +266,27 @@
   const estafaList = document.getElementById("estafa-list");
   let ranking = [];
 
-  // La Esquina de la Estafa: for every team, + the trade's fairness score when the team was
-  // favoured, − when the other side was, 0 for fair or not-yet-scored trades.
+  const estafaHint = document.getElementById("estafa-hint");
+  const measureEl = document.getElementById("f-measure");
+  let teamList = [];
+  const HINTS = {
+    faceValue: "Net face value: each trade's face value score is added when the team's new players had scored more before the trade, and taken away when they hadn't.",
+    impact: "Net impact: each trade's impact gap is added when the team's new players have scored more for it since the trade, and taken away when they haven't.",
+  };
+
+  // La Esquina de la Estafa: for every team, + the trade's score (in the selected measure) when
+  // the team was favoured, − when the other side was, 0 for even or not-yet-computed trades.
   // Ranked by net advantage, ties share a rank (then more trades, then name A–Z).
-  function buildRanking(teamList) {
+  function buildRanking() {
     const byEntry = new Map(teamList.map(t => [t.entry, { entry: t.entry, name: t.name, net: 0, trades: 0 }]));
     const row = side => byEntry.get(side.entry)
       ?? byEntry.set(side.entry, { entry: side.entry, name: side.name, net: 0, trades: 0 }).get(side.entry);
     for (const t of all) {
-      const score = t.fairness?.score ?? 0;
+      const m = t[measure];
       for (const [key, side] of [["offered", t.offered], ["received", t.received]]) {
         const r = row(side);
         r.trades++;
-        if (t.fairness?.favors) r.net += t.fairness.favors === key ? score : -score;
+        if (m?.favors) r.net += m.favors === key ? m.score : -m.score;
       }
     }
     const list = [...byEntry.values()].sort((a, b) => b.net - a.net || b.trades - a.trades || a.name.localeCompare(b.name));
@@ -242,6 +297,8 @@
   const fmtNet = n => n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0";
 
   function renderEstafa(activeTeam) {
+    ranking = buildRanking();
+    estafaHint.textContent = `${HINTS[measure]} Tap a team to see its trades.`;
     estafaList.innerHTML = ranking.map(r => `
       <li${String(r.entry) === activeTeam ? ` class="active"` : ""}>
         <span class="rk">${r.rank}</span>
@@ -249,12 +306,13 @@
           <span class="nm">${esc(r.name)}</span>
           <span class="ct">${r.trades ? `${r.trades} trade${r.trades === 1 ? "" : "s"}` : "No trades"}</span>
         </button>
-        <span class="net ${r.net > 0 ? "up" : r.net < 0 ? "down" : ""}" aria-label="Net advantage ${r.net}">${fmtNet(r.net)}</span>
+        <span class="net ${r.net > 0 ? "up" : r.net < 0 ? "down" : ""}" aria-label="Net ${MEASURES[measure].name.toLowerCase()} ${r.net}">${fmtNet(r.net)}</span>
       </li>`).join("");
   }
 
   const ROLES = ["both", "proposer", "receiver"];
-  const SORTS = ["gw-desc", "gw-asc", "fair-desc", "fair-asc"];
+  const SORTS = ["gw-desc", "gw-asc", "score-desc", "score-asc"];
+  const LEGACY_SORTS = { "fair-desc": "score-desc", "fair-asc": "score-asc" }; // links shared before the fairness score picker
   const ROLE_TEXT = { both: "", proposer: " as proposer", receiver: " as receiver" };
   let all = [];
 
@@ -264,9 +322,9 @@
   const SORTERS = {
     "gw-desc": (a, b) => b.gameWeek - a.gameWeek || newest(a, b),
     "gw-asc": (a, b) => a.gameWeek - b.gameWeek || -newest(a, b),
-    // Unscored trades (fairness null) always go last.
-    "fair-desc": (a, b) => (b.fairness?.score ?? -1) - (a.fairness?.score ?? -1) || newest(a, b),
-    "fair-asc": (a, b) => (a.fairness?.score ?? Infinity) - (b.fairness?.score ?? Infinity) || newest(a, b),
+    // By the selected measure's score; trades without one always go last.
+    "score-desc": (a, b) => (b[measure]?.score ?? -1) - (a[measure]?.score ?? -1) || newest(a, b),
+    "score-asc": (a, b) => (a[measure]?.score ?? Infinity) - (b[measure]?.score ?? Infinity) || newest(a, b),
   };
 
   // Current choices from the controls ("" team = all teams).
@@ -274,15 +332,17 @@
     return {
       team: teamEl.value,
       role: formEl.elements.role.value || "both",
+      measure: measureEl.value,
       sort: sortEl.value,
     };
   }
 
-  // Choices are mirrored in the URL (?team=&as=&sort=) so a filtered view can be shared or reloaded.
-  function writeUrl({ team, role, sort }) {
+  // Choices are mirrored in the URL (?team=&as=&measure=&sort=) so a view can be shared or reloaded.
+  function writeUrl({ team, role, measure, sort }) {
     const p = new URLSearchParams();
     if (team) p.set("team", team);
     if (team && role !== "both") p.set("as", role);
+    if (measure !== "faceValue") p.set("measure", MEASURES[measure].url);
     if (sort !== "gw-desc") p.set("sort", sort);
     const q = p.toString();
     history.replaceState(null, "", q ? `?${q}` : location.pathname);
@@ -290,8 +350,12 @@
 
   function render() {
     const s = readState();
+    measure = s.measure;
+    const name = MEASURES[measure].name;
+    sortEl.options[2].textContent = `${name}, biggest gap first`;
+    sortEl.options[3].textContent = `${name}, smallest gap first`;
     roleField.disabled = !s.team; // "As" only means something once a team is picked
-    resetEl.hidden = !s.team && s.sort === "gw-desc";
+    resetEl.hidden = !s.team && s.sort === "gw-desc" && s.measure === "faceValue";
     writeUrl(s);
     renderEstafa(s.team);
 
@@ -329,13 +393,18 @@
     const p = new URLSearchParams(location.search);
     if (teams.has(Number(p.get("team")))) teamEl.value = p.get("team");
     if (ROLES.includes(p.get("as"))) formEl.elements.role.value = p.get("as");
-    if (SORTS.includes(p.get("sort"))) sortEl.value = p.get("sort");
+    const fromUrl = p.get("measure") === "fairness" ? "face-value" : p.get("measure");
+    const key = Object.keys(MEASURES).find(k => MEASURES[k].url === fromUrl);
+    if (key) measureEl.value = key;
+    const sort = LEGACY_SORTS[p.get("sort")] ?? p.get("sort");
+    if (SORTS.includes(sort)) sortEl.value = sort;
 
     formEl.addEventListener("change", render);
     formEl.addEventListener("submit", e => e.preventDefault());
     resetEl.addEventListener("click", () => {
       teamEl.value = "";
       formEl.elements.role.value = "both";
+      measureEl.value = "faceValue";
       sortEl.value = "gw-desc";
       render();
       teamEl.focus();
@@ -367,7 +436,7 @@
         listEl.innerHTML = `<div class="empty">No trades yet.</div>`;
         return;
       }
-      ranking = buildRanking(data.teams ?? []);
+      teamList = data.teams ?? [];
       estafaEl.hidden = false;
       setupFilters();
       render();

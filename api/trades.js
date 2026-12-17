@@ -35,9 +35,15 @@ export default async function handler(req, res) {
              i.element_in, i.element_out,
              pin.web_name as in_name, pin.club_short as in_club, pin.position as in_pos,
              pout.web_name as out_name, pout.club_short as out_club, pout.position as out_pos,
-             t.offered_points, t.received_points, t.fairness_score, t.favors
+             t.face_value_offered, t.face_value_received, t.face_value_score, t.face_value_favors,
+             t.impact_offered, t.impact_received, t.impact_score, t.impact_favors, t.impact_through_gw,
+             ii.points as in_impact, ii.from_gw as in_from, ii.to_gw as in_to,
+             io.points as out_impact, io.from_gw as out_from, io.to_gw as out_to
         from trades t
         join trade_items i on i.trade_id = t.id
+        -- Impact of each received player for the team that received him (migration 007)
+        left join trade_player_impact ii on ii.trade_id = t.id and ii.entry = t.offered_entry and ii.player_id = i.element_in
+        left join trade_player_impact io on io.trade_id = t.id and io.entry = t.received_entry and io.player_id = i.element_out
         left join teams a on a.epl_id = t.offered_entry
         left join teams b on b.epl_id = t.received_entry
         left join players pin on pin.season_id = t.season_id and pin.id = i.element_in
@@ -46,7 +52,18 @@ export default async function handler(req, res) {
        order by t.response_time desc nulls last, t.id desc, i.element_in`;
     const [teams, rows] = await Promise.all([teamsQuery, rowsQuery]);
 
-    const player = (id, name, club, pos) => ({ id, name: name ?? `Player ${id}`, club, position: pos });
+    // Fairness scores, all stored by the sync (migration 008); null until computed.
+    // Same shape for each: { score, favors: "offered" | "received" | null (even), offeredPoints,
+    // receivedPoints, throughGameWeek: last week counted }.
+    const score = (s, favors, offered, received, through) => s == null ? null : {
+      score: s, favors, offeredPoints: offered, receivedPoints: received, throughGameWeek: through,
+    };
+
+    // Per-player impact (for the per-player numbers on the cards). toGw null = still on the team.
+    const player = (id, name, club, pos, points, fromGw, toGw) => ({
+      id, name: name ?? `Player ${id}`, club, position: pos,
+      impact: points == null ? null : { points, fromGw, toGw },
+    });
     const byId = new Map();
     for (const r of rows) {
       let t = byId.get(r.id);
@@ -61,19 +78,15 @@ export default async function handler(req, res) {
           received: { entry: r.received_entry, name: r.received_name ?? `Entry ${r.received_entry}` },
           offeredGets: [], // players the proposing team receives
           receivedGets: [], // players the accepting team receives
-          // Stored once by the sync (see migrations/006). Null until the trade is scored.
-          fairness: r.fairness_score == null ? null : {
-            score: r.fairness_score,
-            favors: r.favors, // "offered" | "received" | null (fair)
-            offeredPoints: r.offered_points,
-            receivedPoints: r.received_points,
-            throughGameWeek: r.game_week - 1, // points counted from GW1 to here
-          },
+          // Points the received players had scored before the trade (GW1 to the week before).
+          faceValue: score(r.face_value_score, r.face_value_favors, r.face_value_offered, r.face_value_received, r.game_week - 1),
+          // Points the received players scored for their new team until they left it.
+          impact: score(r.impact_score, r.impact_favors, r.impact_offered, r.impact_received, r.impact_through_gw),
         };
         byId.set(r.id, t);
       }
-      t.offeredGets.push(player(r.element_in, r.in_name, r.in_club, r.in_pos));
-      t.receivedGets.push(player(r.element_out, r.out_name, r.out_club, r.out_pos));
+      t.offeredGets.push(player(r.element_in, r.in_name, r.in_club, r.in_pos, r.in_impact, r.in_from, r.in_to));
+      t.receivedGets.push(player(r.element_out, r.out_name, r.out_club, r.out_pos, r.out_impact, r.out_from, r.out_to));
     }
     const trades = [...byId.values()];
 
