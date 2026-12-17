@@ -6,11 +6,15 @@ import { SEASON_ID } from "./team-points.js";
  * Impact, one of the trade fairness scores. Stored per player in trade_player_impact and per
  * trade in trades.impact_* (side totals, gap, favoured side, last week counted).
  *
- * For every player a team received in a trade, all the points he scored from
- * the trade's game week until the week before he left that team by ANY move (another trade,
- * a waiver or a free-agent swap). If he later comes back to the team, that new spell belongs
- * to whatever brought him back, not to this trade. Players still on the team count up to the
- * last finished week, so the whole table is rebuilt on every run.
+ * For every player a team received in a trade, his spell runs from the trade's game week until
+ * the week before he left that team by ANY move (another trade, a waiver or a free-agent swap).
+ * If he later comes back to the team, that new spell belongs to whatever brought him back, not
+ * to this trade. Players still on the team count up to the last finished week, so the whole
+ * table is rebuilt on every run.
+ *
+ * His impact is the AVERAGE per finished week of the spell (points / weeks, 1 decimal; 0 with
+ * no finished weeks), so keeping a player longer doesn't by itself make a trade look better
+ * than trading him on. A side's impact is the sum of its players' impact.
  *
  * A move with event g is first in effect in game week g (checked against squads). Moves in
  * the same week are ordered by their timestamps, so a player who arrives and leaves before
@@ -27,14 +31,16 @@ const POINTS_SQL = `
    WHERE season_id = $1 AND player_id = ANY($2::int[])`;
 const DELETE_SQL = `DELETE FROM trade_player_impact WHERE trade_id = ANY($1::int[])`;
 const INSERT_SQL = `
-  INSERT INTO trade_player_impact (trade_id, entry, player_id, from_gw, to_gw, points)
-  SELECT * FROM unnest($1::int[], $2::int[], $3::int[], $4::smallint[], $5::smallint[], $6::int[])`;
+  INSERT INTO trade_player_impact (trade_id, entry, player_id, from_gw, to_gw, points, weeks, impact)
+  SELECT * FROM unnest($1::int[], $2::int[], $3::int[], $4::smallint[], $5::smallint[], $6::int[],
+                       $7::smallint[], $8::float8[])`;
 // Per-trade totals from the rows just inserted (same transaction), stored on trades.impact_*.
+// Summed as numeric and rounded to 1 decimal so the totals carry no floating-point noise.
 const TOTALS_SQL = `
   WITH sides AS (
     SELECT t.id,
-           coalesce(sum(i.points) FILTER (WHERE i.entry = t.offered_entry), 0)::int  AS offered,
-           coalesce(sum(i.points) FILTER (WHERE i.entry = t.received_entry), 0)::int AS received
+           round(coalesce(sum(i.impact::numeric) FILTER (WHERE i.entry = t.offered_entry), 0), 1)  AS offered,
+           round(coalesce(sum(i.impact::numeric) FILTER (WHERE i.entry = t.received_entry), 0), 1) AS received
       FROM trades t
       LEFT JOIN trade_player_impact i ON i.trade_id = t.id
      WHERE t.id = ANY($1::int[])
@@ -97,7 +103,9 @@ export async function computeTradeImpact(sql: NeonQueryFunction<false, false>) {
     const end = Math.min(a.toGw ?? lastFinished, lastFinished);
     let points = 0;
     for (let gw = a.fromGw; gw <= end; gw++) points += pts.get(a.player)?.get(gw) ?? 0;
-    return { ...a, points };
+    const weeks = Math.max(0, end - a.fromGw + 1);
+    const impact = weeks > 0 ? Math.round((points / weeks) * 10) / 10 : 0;
+    return { ...a, points, weeks, impact };
   });
 
   if (done.length > 0) {
@@ -110,6 +118,8 @@ export async function computeTradeImpact(sql: NeonQueryFunction<false, false>) {
         rows.map((r) => r.fromGw),
         rows.map((r) => r.toGw),
         rows.map((r) => r.points),
+        rows.map((r) => r.weeks),
+        rows.map((r) => r.impact),
       ]),
       sql.query(TOTALS_SQL, [done.map((t) => t.id), lastFinished]),
     ]);
