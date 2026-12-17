@@ -4,6 +4,7 @@ import { draftGet, LEAGUE_ID, type GameStatus, type LeagueDetails } from "../lib
 import { getLinkedTeams, SEASON_ID, upsertTeamPointsQuery } from "../lib/team-points.js";
 import { fetchWeekPoints } from "../lib/week-score.js";
 import { updateCupPlaces } from "../lib/cup-places.js";
+import { syncTrades } from "../lib/trades.js";
 
 const TOTALS_SQL = `
   UPDATE teams
@@ -78,11 +79,22 @@ async function handle(request: Request): Promise<Response> {
     const lastFinished = game.current_event_finished ? gameWeek : gameWeek - 1;
     const placesWritten = await updateCupPlaces(sql, lastFinished);
 
+    // Trades ride along with the nightly run. A failure here is reported but doesn't
+    // undo the points, which are already saved.
+    let trades: Awaited<ReturnType<typeof syncTrades>> | { error: string };
+    try {
+      trades = await syncTrades(sql);
+    } catch (err) {
+      console.error("trade sync (nightly) failed:", err);
+      trades = { error: "Trade sync failed, see function logs" };
+    }
+
     return Response.json({
       seasonId: SEASON_ID,
       gameWeek,
       gameWeekFinished: game.current_event_finished,
       placesWritten,
+      trades,
       updated,
       mismatches,
       unmatchedEntries,

@@ -49,6 +49,27 @@ export interface EventLive {
   elements: Record<string, { stats: { total_points: number; bonus: number } }>;
 }
 
+/** /draft/league/{id}/trades: trades in the league (the public list holds processed ones). */
+export interface LeagueTrades {
+  trades: {
+    id: number;
+    event: number;
+    offered_entry: number; // entry id of the team that proposed it
+    received_entry: number; // entry id of the team that accepted it
+    offer_time: string | null;
+    response_time: string | null;
+    state: string; // "p" = processed
+    tradeitem_set: { element_in: number; element_out: number }[]; // in -> offered_entry, out -> received_entry
+  }[];
+}
+
+/** /bootstrap-static: players, clubs and positions for the season. */
+export interface BootstrapStatic {
+  elements: { id: number; web_name: string; first_name: string; second_name: string; team: number; element_type: number }[];
+  teams: { id: number; short_name: string }[];
+  element_types: { id: number; singular_name_short: string }[];
+}
+
 export interface EntryHistory {
   history: { event: number; points: number; total_points: number }[];
 }
