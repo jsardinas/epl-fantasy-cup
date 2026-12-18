@@ -32,9 +32,12 @@
 /* Impact per player (right of the name) and per side (under the players) */
 .players .ip { margin-left: auto; padding-left: 6px; font-family: var(--font-display); font-size: .95rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* Per side: track record and impact, icon + number, kept as quiet as the player rows */
-.side-scores { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 12px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
-.side-scores span { display: inline-flex; align-items: center; gap: 4px; cursor: default; }
-.side-scores svg { width: 13px; height: 13px; flex: none; color: var(--muted); }
+/* One line for all the side's values: the font scales with the side's width (at most 10.5px)
+   and the values spread across it */
+.side { container-type: inline-size; }
+.side-scores { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: .4em; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: min(10.5px, 4.9cqi); font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.side-scores span { display: inline-flex; align-items: center; gap: .2em; cursor: default; }
+.side-scores svg { width: 1em; height: 1em; flex: none; color: var(--muted); }
 .score-badge .dir { color: var(--head-blue); }
 .score-badge .dir.to-received { transform: scaleX(-1); }
 .trade-body { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; padding: 6px; align-items: stretch; }
