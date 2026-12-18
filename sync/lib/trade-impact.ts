@@ -22,6 +22,9 @@ import { SEASON_ID } from "./team-points.js";
  * players received. It covers every finished week since the trade, averaged the same way.
  * Stored in trade_player_impact.ext_* and trades.impact_ext_*.
  *
+ * ROI and ROI (extended) divide each side's impact / impact (extended) by its track record per
+ * week before the trade (trades.roi_*, trades.roi_ext_*), so track record must be scored first.
+ *
  * A move with event g is first in effect in game week g (checked against squads). Moves in
  * the same week are ordered by their timestamps, so a player who arrives and leaves before
  * the same deadline gets an empty window (0 points).
@@ -131,6 +134,36 @@ const TOTALS_SQL = `
     FROM sides s
    WHERE t.id = s.id`;
 
+// ROI and ROI (extended), from the impact totals just written (same transaction) and the stored
+// track record: per side, impact / (track record / weeks before the trade), 2 decimals.
+// Null for GW1 trades or a side with a 0 track record; the trade score needs both sides.
+// Track record must be scored first (scoreTrackRecord runs before this in both endpoints).
+const ROI_SQL = `
+  WITH v AS (
+    SELECT id,
+           CASE WHEN game_week > 1 AND track_record_offered > 0
+                THEN round((impact_offered * (game_week - 1) / track_record_offered)::numeric, 2) END      AS ro,
+           CASE WHEN game_week > 1 AND track_record_received > 0
+                THEN round((impact_received * (game_week - 1) / track_record_received)::numeric, 2) END    AS rr,
+           CASE WHEN game_week > 1 AND track_record_offered > 0
+                THEN round((impact_ext_offered * (game_week - 1) / track_record_offered)::numeric, 2) END  AS eo,
+           CASE WHEN game_week > 1 AND track_record_received > 0
+                THEN round((impact_ext_received * (game_week - 1) / track_record_received)::numeric, 2) END AS er
+      FROM trades
+     WHERE id = ANY($1::int[])
+  )
+  UPDATE trades t
+     SET roi_offered      = v.ro,
+         roi_received     = v.rr,
+         roi_score        = abs(v.ro - v.rr),
+         roi_favors       = CASE WHEN v.ro > v.rr THEN 'offered' WHEN v.ro < v.rr THEN 'received' END,
+         roi_ext_offered  = v.eo,
+         roi_ext_received = v.er,
+         roi_ext_score    = abs(v.eo - v.er),
+         roi_ext_favors   = CASE WHEN v.eo > v.er THEN 'offered' WHEN v.eo < v.er THEN 'received' END
+    FROM v
+   WHERE t.id = v.id`;
+
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
 export async function computeTradeImpact(sql: NeonQueryFunction<false, false>) {
@@ -184,6 +217,7 @@ export async function computeTradeImpact(sql: NeonQueryFunction<false, false>) {
         rows.map((r) => r.extImpact),
       ]),
       sql.query(TOTALS_SQL, [done.map((t) => t.id), lastFinished]),
+      sql.query(ROI_SQL, [done.map((t) => t.id)]),
     ]);
   }
   return {

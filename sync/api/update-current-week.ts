@@ -107,7 +107,8 @@ async function handle(request: Request): Promise<Response> {
       console.error("trade track record (nightly) failed:", err);
       trackRecord = { error: "Trade track record failed, see function logs" };
     }
-    // Trade impact grows every week a received player stays, so it's rebuilt every run.
+    // Trade impact grows every week a received player stays, so it's rebuilt every run. It also
+    // writes ROI, which needs the track record scored just above.
     let impact: Awaited<ReturnType<typeof computeTradeImpact>> | { error: string };
     try {
       impact = await computeTradeImpact(sql);

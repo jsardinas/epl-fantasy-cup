@@ -14,8 +14,11 @@
 /* Trades: one card per completed trade, newest first. Data from /api/trades. */
 .trades { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; }
 .trade { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; min-width: 0; }
-/* Header: GW | fairness score badges (centred above the swap icon) | date */
-.trade-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+/* Header: GW and date on top, the fairness score badges in a centred row below */
+.trade-head { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "gw date" "scores scores"; align-items: center; gap: 6px 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.trade-head .gw { grid-area: gw; }
+.trade-head time { grid-area: date; }
+.trade-head .scores { grid-area: scores; justify-content: center; flex-wrap: wrap; }
 .trade-head .gw { font-family: var(--font-display); font-size: 1.05rem; font-weight: 700; letter-spacing: .03em; color: var(--head-blue); }
 .trade-head time { justify-self: end; }
 /* Fairness score badge (track record, impact, ...): icon + score + arrow pointing at the favoured side (left = proposer, right = accepter) */
@@ -93,13 +96,6 @@
 .estafa .net.total { color: var(--ink); } /* averages aren't gains or losses, so no green/red */
 .empty { background: var(--surface); border: 1px dashed var(--line); border-radius: 12px; padding: 28px 20px; text-align: center; color: var(--muted); }
 /* Very narrow phones: stack the two sides */
-/* Phones: three score badges don't fit between GW and date, so they get their own row */
-@media (max-width: 480px) {
-  .trade-head { grid-template-columns: 1fr auto; grid-template-areas: "gw date" "scores scores"; row-gap: 6px; }
-  .trade-head .gw { grid-area: gw; }
-  .trade-head time { grid-area: date; }
-  .trade-head .scores { grid-area: scores; justify-content: center; }
-}
 @media (max-width: 420px) {
   .trade-body { grid-template-columns: minmax(0, 1fr); }
   .swap { transform: rotate(90deg); justify-self: center; }
@@ -155,6 +151,8 @@
         <option value="trackRecord">Track record</option>
         <option value="impact">Impact</option>
         <option value="impactExt">Impact (extended)</option>
+        <option value="roi">ROI</option>
+        <option value="roiExt">ROI (extended)</option>
       </select>
     </label>
     <label class="field"><span>Sort by</span>
@@ -193,6 +191,8 @@
   const BOLT = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
   const CHAIN = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const SCALES = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5V20M8 20h8M5 7h14M5 7l-3 6M5 7l3 6M19 7l-3 6M19 7l3 6"/><path d="M2 13h6a3 3 0 0 1-6 0zM16 13h6a3 3 0 0 1-6 0z"/><circle cx="12" cy="4" r="1"/></g></svg>`;
+  const TREND = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 7l-8.5 8.5-5-5L2 17M16 7h6v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const TREND_EXT = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 5l-8.5 8.5-5-5L2 15M16 5h6v6"/><path d="M2 21h20" stroke-dasharray="1.5 3"/></g></svg>`;
   const ARROW = cls => `<svg class="dir ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m0 0 5-5m-5 5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
   // Fairness scores, all stored by the sync and shaped { score, favors, offeredPoints,
@@ -200,12 +200,24 @@
   //  - trackRecord: points the players each side received had scored BEFORE the trade's week
   //  - impact:   points PER GAME WEEK they scored for the receiving team, from the trade until
   //              they left it (each player's average, summed per side; 1 decimal)
+  //  - impactExt: impact, also counting whoever replaced them later (by trade, waiver or free agent)
+  //  - roi / roiExt: impact / impact (extended) divided by the track record per week before the
+  //              trade (1.00 = the players kept their level; 2 decimals; none for GW1 trades or a
+  //              side with a 0 track record)
   // The one picked in the toolbar drives the tint, the score sort and La Esquina de la Estafa.
   // `url` is how each appears in ?measure= (older links used "fairness" or "face-value" for track record).
+  // `side` is the hover text for one side's value on a card.
   const MEASURES = {
-    trackRecord: { name: "Track record", icon: SCALES, url: "track-record", decimals: 0 },
-    impact: { name: "Impact", icon: BOLT, url: "impact", decimals: 1 },
-    impactExt: { name: "Impact (extended)", icon: CHAIN, url: "impact-extended", decimals: 1 },
+    trackRecord: { name: "Track record", icon: SCALES, url: "track-record", decimals: 0,
+      side: v => `Track record: ${v} pts scored before the trade` },
+    impact: { name: "Impact", icon: BOLT, url: "impact", decimals: 1,
+      side: v => `Impact: ${v} pts per game week for this team` },
+    impactExt: { name: "Impact (extended)", icon: CHAIN, url: "impact-extended", decimals: 1,
+      side: v => `Impact (extended): ${v} pts per game week, counting whoever replaced these players later` },
+    roi: { name: "ROI", icon: TREND, url: "roi", decimals: 2,
+      side: v => `ROI: ${v} (points per game week after the trade ÷ before it; 1.00 = same level)` },
+    roiExt: { name: "ROI (extended)", icon: TREND_EXT, url: "roi-extended", decimals: 2,
+      side: v => `ROI (extended): ${v} (impact (extended) ÷ points per game week before the trade)` },
   };
   let measure = "trackRecord";
   const fmt = (key, n) => Number(n).toFixed(MEASURES[key].decimals);
@@ -218,6 +230,10 @@
       return f.throughGameWeek >= 1
         ? `${head} Points before the trade (GW1–${f.throughGameWeek}): ${t.offered.name}'s new players ${f.offeredPoints}, ${t.received.name}'s ${f.receivedPoints}.`
         : `${head} No game weeks played before the trade.`;
+    }
+    if (key === "roi" || key === "roiExt") {
+      const what = key === "roi" ? "impact" : "impact (extended)";
+      return `${head} Points per game week after the trade (${what}) ÷ points per game week before it (track record, GW1–${t.gameWeek - 1}); 1.00 means the players kept their level: ${t.offered.name} ${v(f.offeredPoints)}, ${t.received.name} ${v(f.receivedPoints)}.`;
     }
     if (key === "impactExt") {
       return `${head} Average points per game week since the trade from the players each side got and whoever replaced them later by trade, waiver or free agent (through GW${f.throughGameWeek}): ${t.offered.name} ${v(f.offeredPoints)}, ${t.received.name} ${v(f.receivedPoints)}.`;
@@ -259,20 +275,10 @@
 
   // This side's value in each fairness score, as icon + number (hover/screen readers get words).
   function sideScoresHTML(t, key) {
-    const pick = m => key === "offered" ? m.offeredPoints : m.receivedPoints;
-    const items = [];
-    if (t.trackRecord) {
-      const v = fmt("trackRecord", pick(t.trackRecord));
-      items.push(`<span role="img" title="Track record: ${v} pts scored before the trade" aria-label="Track record ${v}">${SCALES}${v}</span>`);
-    }
-    if (t.impact) {
-      const v = fmt("impact", pick(t.impact));
-      items.push(`<span role="img" title="Impact: ${v} pts per game week for this team" aria-label="Impact ${v}">${BOLT}${v}</span>`);
-    }
-    if (t.impactExt) {
-      const v = fmt("impactExt", pick(t.impactExt));
-      items.push(`<span role="img" title="Impact (extended): ${v} pts per game week, counting whoever replaced these players later" aria-label="Impact extended ${v}">${CHAIN}${v}</span>`);
-    }
+    const items = Object.entries(MEASURES).filter(([k]) => t[k]).map(([k, m]) => {
+      const v = fmt(k, key === "offered" ? t[k].offeredPoints : t[k].receivedPoints);
+      return `<span role="img" title="${esc(m.side(v))}" aria-label="${esc(`${m.name} ${v}`)}">${m.icon}${v}</span>`;
+    });
     return items.length ? `<div class="side-scores">${items.join("")}</div>` : "";
   }
 
@@ -291,7 +297,7 @@
 
   const cardHTML = t => `
     <article class="trade">
-      <div class="trade-head"><span class="gw">GW${t.gameWeek}</span><span class="scores">${badgeHTML("trackRecord", t)}${badgeHTML("impact", t)}${badgeHTML("impactExt", t)}</span><time datetime="${esc(t.time)}">${fmtDate(t.time)}</time></div>
+      <div class="trade-head"><span class="gw">GW${t.gameWeek}</span><span class="scores">${Object.keys(MEASURES).map(k => badgeHTML(k, t)).join("")}</span><time datetime="${esc(t.time)}">${fmtDate(t.time)}</time></div>
       <div class="trade-body">
         ${sideHTML(t, "offered", "Proposed")}
         ${SWAP}
@@ -319,9 +325,11 @@
     trackRecord: "Net track record: each trade's track record score is added when the team's new players had scored more before the trade, and taken away when they hadn't.",
     impact: "Average impact: the points per game week the team's traded-in players scored for it, averaged over its trades.",
     impactExt: "Average impact (extended): like average impact, but also counting whoever replaced the traded-in players later (by trade, waiver or free agent).",
+    roi: "Average ROI: each trade's ROI for the team (points per game week after the trade ÷ before it), averaged over its trades that have one.",
+    roiExt: "Average ROI (extended): like average ROI, but using impact (extended) for the points after the trade.",
   };
-  // Track record ranks by a net (+/−) advantage; impact by a plain average.
-  const isAverage = () => measure === "impact" || measure === "impactExt";
+  // Track record ranks by a net (+/−) advantage; every other score by a plain average.
+  const isAverage = () => measure !== "trackRecord";
 
   // La Esquina de la Estafa, one value per team:
   //  - track record: + the trade's score when the team was favoured, − when the other side was
@@ -346,8 +354,8 @@
     }
     for (const r of byEntry.values()) {
       if (isAverage()) r.net = r.scored ? r.net / r.scored : null;
-      // Impact has decimals: round so float noise can't break ties.
-      if (r.net != null) r.net = Math.round(r.net * 10) / 10;
+      // Round to the score's shown decimals so float noise can't break ties.
+      if (r.net != null) { const p = 10 ** MEASURES[measure].decimals; r.net = Math.round(r.net * p) / p; }
     }
     const val = r => r.net ?? -Infinity;
     const list = [...byEntry.values()].sort((a, b) => (val(b) > val(a)) - (val(b) < val(a)) || b.trades - a.trades || a.name.localeCompare(b.name));

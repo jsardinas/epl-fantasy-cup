@@ -38,6 +38,8 @@ export default async function handler(req, res) {
              t.track_record_offered, t.track_record_received, t.track_record_score, t.track_record_favors,
              t.impact_offered, t.impact_received, t.impact_score, t.impact_favors, t.impact_through_gw,
              t.impact_ext_offered, t.impact_ext_received, t.impact_ext_score, t.impact_ext_favors,
+             t.roi_offered, t.roi_received, t.roi_score, t.roi_favors,
+             t.roi_ext_offered, t.roi_ext_received, t.roi_ext_score, t.roi_ext_favors,
              ii.impact as in_impact, ii.points as in_points, ii.weeks as in_weeks, ii.from_gw as in_from, ii.to_gw as in_to,
              ii.ext_impact as in_ext, ii.ext_points as in_ext_points,
              io.impact as out_impact, io.points as out_points, io.weeks as out_weeks, io.from_gw as out_from, io.to_gw as out_to,
@@ -91,6 +93,10 @@ export default async function handler(req, res) {
           // Same, but following each player's replacements after he left (by trade, waiver or
           // free agent), averaged over every week since the trade.
           impactExt: score(r.impact_ext_score, r.impact_ext_favors, r.impact_ext_offered, r.impact_ext_received, r.impact_through_gw),
+          // Impact (or impact extended) per side divided by its track record per week before the
+          // trade (1.0 = the players kept their level); null for GW1 trades or a 0 track record.
+          roi: score(r.roi_score, r.roi_favors, r.roi_offered, r.roi_received, r.impact_through_gw),
+          roiExt: score(r.roi_ext_score, r.roi_ext_favors, r.roi_ext_offered, r.roi_ext_received, r.impact_through_gw),
         };
         byId.set(r.id, t);
       }

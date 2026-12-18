@@ -22,8 +22,10 @@ async function handle(request: Request): Promise<Response> {
   try {
     const sql = neon(databaseUrl);
     const [synced, playerPoints] = await Promise.all([syncTrades(sql), syncPlayerPoints(sql)]);
-    // Both need trades and player points saved first.
-    const [trackRecord, impact] = await Promise.all([scoreTrackRecord(sql), computeTradeImpact(sql)]);
+    // Both need trades and player points saved first; impact (which also writes ROI) needs
+    // track record, so they run in this order.
+    const trackRecord = await scoreTrackRecord(sql);
+    const impact = await computeTradeImpact(sql);
     return Response.json({ seasonId: SEASON_ID, ...synced, playerPoints, trackRecord, impact });
   } catch (err) {
     console.error("sync-trades failed:", err);
