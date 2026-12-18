@@ -35,9 +35,11 @@ export default async function handler(req, res) {
              i.element_in, i.element_out,
              pin.web_name as in_name, pin.club_short as in_club, pin.position as in_pos,
              pout.web_name as out_name, pout.club_short as out_club, pout.position as out_pos,
-             t.face_value_offered, t.face_value_received, t.face_value_score, t.face_value_favors,
+             t.track_record_offered, t.track_record_received, t.track_record_score, t.track_record_favors,
              t.impact_offered, t.impact_received, t.impact_score, t.impact_favors, t.impact_through_gw,
              t.impact_ext_offered, t.impact_ext_received, t.impact_ext_score, t.impact_ext_favors,
+             t.roi_offered, t.roi_received, t.roi_score, t.roi_favors,
+             t.roi_ext_offered, t.roi_ext_received, t.roi_ext_score, t.roi_ext_favors,
              ii.impact as in_impact, ii.points as in_points, ii.weeks as in_weeks, ii.from_gw as in_from, ii.to_gw as in_to,
              ii.ext_impact as in_ext, ii.ext_points as in_ext_points,
              io.impact as out_impact, io.points as out_points, io.weeks as out_weeks, io.from_gw as out_from, io.to_gw as out_to,
@@ -84,13 +86,17 @@ export default async function handler(req, res) {
           offeredGets: [], // players the proposing team receives
           receivedGets: [], // players the accepting team receives
           // Points the received players had scored before the trade (GW1 to the week before).
-          faceValue: score(r.face_value_score, r.face_value_favors, r.face_value_offered, r.face_value_received, r.game_week - 1),
+          trackRecord: score(r.track_record_score, r.track_record_favors, r.track_record_offered, r.track_record_received, r.game_week - 1),
           // Average points per game week the received players scored for their new team until
           // they left it (sum over the side's players, 1 decimal).
           impact: score(r.impact_score, r.impact_favors, r.impact_offered, r.impact_received, r.impact_through_gw),
           // Same, but following each player's replacements after he left (by trade, waiver or
           // free agent), averaged over every week since the trade.
           impactExt: score(r.impact_ext_score, r.impact_ext_favors, r.impact_ext_offered, r.impact_ext_received, r.impact_through_gw),
+          // Impact (or impact extended) per side divided by its track record per week before the
+          // trade (1.0 = the players kept their level); null for GW1 trades or a 0 track record.
+          roi: score(r.roi_score, r.roi_favors, r.roi_offered, r.roi_received, r.impact_through_gw),
+          roiExt: score(r.roi_ext_score, r.roi_ext_favors, r.roi_ext_offered, r.roi_ext_received, r.impact_through_gw),
         };
         byId.set(r.id, t);
       }

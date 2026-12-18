@@ -12,7 +12,7 @@ Website and data sync for our EPL Fantasy draft league (league 2808), backed by 
 
 ## Data flow
 
-1. **sync** (nightly): team points and bonus, cup group places, trades and players, each player's points per game week, and the trade fairness scores (face value, computed once per trade; impact, rebuilt every run).
+1. **sync** (nightly): team points and bonus, cup group places, trades and players, each player's points per game week, and the trade fairness scores (track record, computed once per trade; impact and impact extended, rebuilt every run).
 2. **web**: the pages call `web/api/*`, which only read from the database.
 
 ## Local setup
@@ -34,7 +34,7 @@ The sync's nightly crons are defined in [`sync/vercel.json`](sync/vercel.json).
 
 ## Database migrations
 
-Files in `db/migrations/` are plain SQL, applied by hand in number order. A migration that removes or renames something the live code still uses must wait until both projects are deployed (see 008 and 009).
+Files in `db/migrations/` are plain SQL, applied by hand in number order. A migration that removes or renames something the live code still uses must wait until both projects are deployed (see 008/009 and 012/013).
 
 Older migrations say "epl-fantasy-function". That was the sync project's name before it moved into `sync/`.
 
