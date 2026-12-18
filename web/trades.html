@@ -153,6 +153,7 @@
         <option value="impactExt">Impact (extended)</option>
         <option value="roi">ROI</option>
         <option value="roiExt">ROI (extended)</option>
+        <option value="cojones">Por mis cojones</option>
       </select>
     </label>
     <label class="field"><span>Sort by</span>
@@ -219,7 +220,12 @@
     roiExt: { name: "ROI (extended)", icon: TREND_EXT, url: "roi-extended", decimals: 2,
       side: v => `ROI (extended): ${v} (impact (extended) ÷ points per game week before the trade)` },
   };
-  let measure = "trackRecord";
+  // A joke score for La Esquina de la Estafa only: it calculates nothing, it just ranks
+  // MeetYourDaddy first with 100 and everybody else with 0. While it is picked the cards
+  // stay on track record.
+  const COJONES = { key: "cojones", url: "por-mis-cojones", team: "meetyourdaddy" };
+  let measure = "trackRecord";     // drives the cards (tint, highlighted badge, score sort)
+  let rankMeasure = "trackRecord"; // drives La Esquina de la Estafa (can be the joke)
   const fmt = (key, n) => Number(n).toFixed(MEASURES[key].decimals);
   const fmtImpact = n => Number(n).toFixed(1);
 
@@ -327,9 +333,10 @@
     impactExt: "Average impact (extended): like average impact, but also counting whoever replaced the traded-in players later (by trade, waiver or free agent).",
     roi: "Average ROI: each trade's ROI for the team (points per game week after the trade ÷ before it), averaged over its trades that have one.",
     roiExt: "Average ROI (extended): like average ROI, but using impact (extended) for the points after the trade.",
+    cojones: "Por mis cojones: 100 points to MeetYourDaddy, 0 to everybody else. No calculations, no appeals.",
   };
   // Track record ranks by a net (+/−) advantage; every other score by a plain average.
-  const isAverage = () => measure !== "trackRecord";
+  const isAverage = () => rankMeasure !== "trackRecord";
 
   // La Esquina de la Estafa, one value per team:
   //  - track record: + the trade's score when the team was favoured, − when the other side was
@@ -342,7 +349,7 @@
     const byEntry = new Map(teamList.map(t => [t.entry, blank(t)]));
     const row = side => byEntry.get(side.entry) ?? byEntry.set(side.entry, blank(side)).get(side.entry);
     for (const t of all) {
-      const m = t[measure];
+      const m = t[rankMeasure];
       for (const [key, side] of [["offered", t.offered], ["received", t.received]]) {
         const r = row(side);
         r.trades++;
@@ -353,9 +360,10 @@
       }
     }
     for (const r of byEntry.values()) {
+      if (rankMeasure === COJONES.key) { r.net = r.name.replace(/\s+/g, "").toLowerCase() === COJONES.team ? 100 : 0; continue; }
       if (isAverage()) r.net = r.scored ? r.net / r.scored : null;
       // Round to the score's shown decimals so float noise can't break ties.
-      if (r.net != null) { const p = 10 ** MEASURES[measure].decimals; r.net = Math.round(r.net * p) / p; }
+      if (r.net != null) { const p = 10 ** MEASURES[rankMeasure].decimals; r.net = Math.round(r.net * p) / p; }
     }
     const val = r => r.net ?? -Infinity;
     const list = [...byEntry.values()].sort((a, b) => (val(b) > val(a)) - (val(b) < val(a)) || b.trades - a.trades || a.name.localeCompare(b.name));
@@ -363,11 +371,13 @@
     return list;
   }
 
-  const fmtNet = n => n > 0 ? `+${fmt(measure, n)}` : n < 0 ? `−${fmt(measure, -n)}` : fmt(measure, 0);
+  const fmtNet = n => n > 0 ? `+${fmt(rankMeasure, n)}` : n < 0 ? `−${fmt(rankMeasure, -n)}` : fmt(rankMeasure, 0);
+  const rankName = () => rankMeasure === COJONES.key ? "por mis cojones" : MEASURES[rankMeasure].name.toLowerCase();
+  const fmtRank = n => rankMeasure === COJONES.key ? String(n) : fmt(rankMeasure, n);
 
   function renderEstafa(activeTeam) {
     ranking = buildRanking();
-    estafaHint.textContent = `${HINTS[measure]} Tap a team to see its trades.`;
+    estafaHint.textContent = `${HINTS[rankMeasure]} Tap a team to see its trades.`;
     estafaList.innerHTML = ranking.map(r => `
       <li${String(r.entry) === activeTeam ? ` class="active"` : ""}>
         <span class="rk">${r.rank}</span>
@@ -376,8 +386,8 @@
           <span class="ct">${r.trades ? `${r.trades} trade${r.trades === 1 ? "" : "s"}` : "No trades"}</span>
         </button>
         ${isAverage()
-          ? `<span class="net total" aria-label="${r.net == null ? "No trades" : `Average ${MEASURES[measure].name.toLowerCase()} ${r.net}`}">${r.net == null ? "—" : fmt(measure, r.net)}</span>`
-          : `<span class="net ${r.net > 0 ? "up" : r.net < 0 ? "down" : ""}" aria-label="Net ${MEASURES[measure].name.toLowerCase()} ${r.net}">${fmtNet(r.net)}</span>`}
+          ? `<span class="net total" aria-label="${r.net == null ? "No trades" : `Average ${rankName()} ${r.net}`}">${r.net == null ? "—" : fmtRank(r.net)}</span>`
+          : `<span class="net ${r.net > 0 ? "up" : r.net < 0 ? "down" : ""}" aria-label="Net ${rankName()} ${r.net}">${fmtNet(r.net)}</span>`}
       </li>`).join("");
   }
 
@@ -424,7 +434,7 @@
     const p = new URLSearchParams();
     if (team) p.set("team", team);
     if (team && role !== "both") p.set("as", role);
-    if (measure !== "trackRecord") p.set("measure", MEASURES[measure].url);
+    if (measure !== "trackRecord") p.set("measure", measure === COJONES.key ? COJONES.url : MEASURES[measure].url);
     if (sort !== "gw") p.set("sort", sort);
     if (order !== "desc") p.set("order", order);
     const q = p.toString();
@@ -433,7 +443,8 @@
 
   function render() {
     const s = readState();
-    measure = s.measure;
+    rankMeasure = s.measure;
+    measure = s.measure === COJONES.key ? "trackRecord" : s.measure;
     roleField.disabled = !s.team; // "As" only means something once a team is picked
     resetEl.hidden = !s.team && s.sort === "gw" && s.order === "desc" && s.measure === "trackRecord";
     writeUrl(s);
@@ -477,6 +488,7 @@
     const fromUrl = LEGACY_MEASURES[p.get("measure")] ?? p.get("measure");
     const key = Object.keys(MEASURES).find(k => MEASURES[k].url === fromUrl);
     if (key) measureEl.value = key;
+    else if (fromUrl === COJONES.url) measureEl.value = COJONES.key;
     const [sort, order] = LEGACY_SORTS[p.get("sort")] ?? [p.get("sort"), p.get("order")];
     if (SORTS.includes(sort)) sortEl.value = sort;
     if (ORDERS.includes(order)) orderEl.value = order;
