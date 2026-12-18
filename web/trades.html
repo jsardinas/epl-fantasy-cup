@@ -376,6 +376,9 @@
 
   const fmtNet = n => n > 0 ? `+${fmt(rankMeasure, n)}` : n < 0 ? `−${fmt(rankMeasure, -n)}` : fmt(rankMeasure, 0);
   const rankName = () => rankMeasure === COJONES.key ? "por mis cojones" : MEASURES[rankMeasure].name.toLowerCase();
+  // Averages are plain (no green/red), except ROI: above 1.00 the players improved (green),
+  // below it they got worse (red), exactly 1.00 or no ROI stays gray.
+  const roiClass = n => rankMeasure !== "roi" && rankMeasure !== "roiExt" ? "total" : n > 1 ? "up" : n < 1 && n != null ? "down" : "";
   const fmtRank = n => rankMeasure === COJONES.key ? String(n) : fmt(rankMeasure, n);
 
   function renderEstafa(activeTeam) {
@@ -389,7 +392,7 @@
           <span class="ct">${r.trades ? `${r.trades} trade${r.trades === 1 ? "" : "s"}` : "No trades"}</span>
         </button>
         ${isAverage()
-          ? `<span class="net total" aria-label="${r.net == null ? "No trades" : `Average ${rankName()} ${r.net}`}">${r.net == null ? "—" : fmtRank(r.net)}</span>`
+          ? `<span class="net ${roiClass(r.net)}" aria-label="${r.net == null ? "No trades" : `Average ${rankName()} ${r.net}`}">${r.net == null ? "—" : fmtRank(r.net)}</span>`
           : `<span class="net ${r.net > 0 ? "up" : r.net < 0 ? "down" : ""}" aria-label="Net ${rankName()} ${r.net}">${fmtNet(r.net)}</span>`}
       </li>`).join("");
   }
